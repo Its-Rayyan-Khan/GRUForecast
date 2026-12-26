@@ -83,6 +83,7 @@ export type TestedModel = {
   mae_normalized: number
   mape: number
   main_mape: number
+  main_stocks: Record<string, number>
   direction_percent: number | null
   parameters: number | null
   inference_ms: number | null

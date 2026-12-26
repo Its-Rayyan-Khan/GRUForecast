@@ -40,6 +40,7 @@ The notebook includes:
 - **Forecast:** a clear call for each stock (likely to rise, likely to fall, or no clear direction), the chance of each, and dotted green and red paths with the possible gain and loss in percent
 - **Stocks:** NVIDIA, Meta, Google, Amazon, Intel, AMD and Tesla side by side, or any seven tickers
 - **Models:** the hybrid model against Vanilla GRU, Stacked LSTM, KNN and ARIMA, on one chart and in a shared test
+- **Why hybrid:** where the hybrid model beats the others, stock by stock, and where it does not
 - **How it works:** the full calculation with the network's real numbers, from price to percentage
 - Live prices from Twelve Data, or bundled price histories when no key is set
 - Dark and light themes, CSV export
@@ -130,7 +131,7 @@ All models were tested the same way on 3,645 forecasts for 81 stocks, from May t
 | ARIMA | 6.03% | 9.56% | 51.1% |
 | No change (repeats the last price) | 5.99% | 9.51% | – |
 
-- The hybrid model is the most accurate on the seven main stocks. Over all 81 stocks, no model beats repeating the last price.
+- The hybrid model is the most accurate across the seven main stocks, and the closest on five of them. Over all 81 stocks, no model beats repeating the last price.
 - 54.6% of the stocks rose, so always saying "rise" would be right 54.6% of the time. The direction calls are only slightly better than that.
 - The hybrid model is the only one that gives a range. Its 80% range held the real price 84.3% of the time (60.7% before calibration).
 

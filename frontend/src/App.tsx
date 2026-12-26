@@ -5,6 +5,7 @@ import { CompareView } from '@/components/CompareView'
 import { ForecastView } from '@/components/ForecastView'
 import { HowView } from '@/components/HowView'
 import { ModelsView } from '@/components/ModelsView'
+import { WhyView } from '@/components/WhyView'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { getModel, getTickers, type ModelInfo, type ModelStats, type Tickers } from '@/lib/api'
 import { cn } from '@/lib/utils'
@@ -48,6 +49,7 @@ function App() {
             <TabsTrigger value="forecast">Forecast</TabsTrigger>
             <TabsTrigger value="stocks">Stocks</TabsTrigger>
             <TabsTrigger value="models">Models</TabsTrigger>
+            <TabsTrigger value="why">Why hybrid</TabsTrigger>
             <TabsTrigger value="how">How it works</TabsTrigger>
           </TabsList>
           <div className="ml-auto flex items-center gap-3">
@@ -77,6 +79,9 @@ function App() {
         </TabsContent>
         <TabsContent value="models">
           <ModelsView {...shared} />
+        </TabsContent>
+        <TabsContent value="why">
+          <WhyView stats={model?.stats ?? null} />
         </TabsContent>
         <TabsContent value="how">
           <HowView {...shared} info={model?.info ?? null} />

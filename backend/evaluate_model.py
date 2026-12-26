@@ -108,6 +108,10 @@ def main() -> None:
                 else round(float(((prices[:, -1] > last[:, 0]) == rose).mean() * 100), 1),
                 "parameters": int(network.count_params()) if network else None,
                 "inference_ms": round(float(np.median(timings)), 1) if timings else None,
+                "main_stocks": {
+                    ticker: round(mape(actual[test.ticker == ticker], prices[test.ticker == ticker]), 2)
+                    for ticker in MAIN_TICKERS
+                },
                 "horizons": [round(mape(actual[:, d], prices[:, d]), 2) for d in range(HORIZON)],
             }
         )

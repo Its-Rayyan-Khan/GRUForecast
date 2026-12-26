@@ -142,7 +142,7 @@ export function StockPicker({ tickers, symbol, onPick }: PickerProps) {
           onClick={() => onPick(ticker)}
           className={cn(
             'h-10 rounded-lg px-3 text-sm font-medium transition-colors',
-            ticker === symbol ? 'bg-accent text-on-accent' : 'bg-raised text-muted hover:text-ink'
+            ticker === symbol ? 'bg-ink text-page' : 'text-muted hover:bg-raised hover:text-ink'
           )}
         >
           {ticker}
@@ -175,7 +175,7 @@ export function ChanceBar({ up }: { up: number }) {
   return (
     <div>
       <p className="mb-1.5 text-sm text-muted">The model’s odds</p>
-      <div className="flex h-2.5 gap-0.5 overflow-hidden rounded-full" aria-hidden>
+      <div className="flex h-1.5 gap-0.5 overflow-hidden rounded-full" aria-hidden>
         <span className="bg-up" style={{ width: `${up}%` }} />
         <span className="flex-1 bg-down" />
       </div>
