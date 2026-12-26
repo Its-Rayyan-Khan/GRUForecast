@@ -37,187 +37,116 @@ The notebook includes:
 
 ## Features
 
-- Real-time stock price predictions with uncertainty bands
-- Support for multiple stock exchanges (NYSE, NASDAQ, NSE)
-- Interactive charts and visualizations
-- Forecast up to 30 days ahead
-- Beautiful, modern UI with Tailwind CSS
+- 30-day forecasts with Q10, Q50 and Q90 for every day, drawn as a fan chart
+- Value at Risk, upside and interval width for the chosen horizon
+- Side-by-side comparison of up to six tickers
+- Model page with the architecture, the published results and a backtest of the app itself
+- Live prices from Twelve Data, or 37 bundled price histories when no key is set
+- Dark and light themes, CSV export
 
-## Tech Stack
+## Tech stack
 
-### Frontend
-- React 18
-- Recharts for data visualization
-- Tailwind CSS for styling
-- Axios for API calls
+- **Frontend:** React 18, TypeScript, Tailwind CSS, Recharts, Axios
+- **Backend:** FastAPI, TensorFlow/Keras, Pandas, NumPy
+- **Data:** Twelve Data API
 
-### Backend
-- FastAPI
-- TensorFlow/Keras for the GRU model
-- Twelve Data API for stock data
-- NumPy, Pandas for data processing
+## Quick start
 
-### Model
-- GRU (Gated Recurrent Unit) layers
-- Multi-Head Self-Attention
-- Quantile Loss (Pinball Loss)
-- Per-ticker MinMax normalization
+You need Python 3.10 or newer.
 
-## Setup Instructions
+- **Windows:** double-click `run.bat`
+- **macOS or Linux:** run `./run.sh`
 
-### Prerequisites
-- Python 3.12+
-- Node.js 14+
-- npm or yarn
+Then open http://localhost:8000. The first start installs the dependencies, which takes a few minutes. The built interface is included, so Node.js is only needed to change it.
 
-### Backend Setup
+### Live prices
 
-1. Navigate to backend directory:
+Get a free key from [twelvedata.com](https://twelvedata.com), copy `backend/.env.example` to `backend/.env`, and set `TWELVE_API_SECRET_KEY`. Without a key, the app runs in offline mode on saved price histories and says so on screen.
+
+With live data, these formats work if your Twelve Data plan covers the exchange:
+
+- US stocks: `AAPL`, `BRK.B`
+- Indian stocks: `TCS.NS`, `RELIANCE.BO`
+- Crypto: `BTC-USD`
+
+## Development
+
 ```bash
 cd backend
+python -m venv .venv
+source .venv/bin/activate   # Windows: .venv\Scripts\activate
+pip install -r requirements-dev.txt
+python main.py              # http://localhost:8000
+python -m pytest
 ```
 
-2. Create virtual environment:
-```bash
-python -m venv venv
-source venv/bin/activate  # On Windows: venv\Scripts\activate
-```
-
-3. Install dependencies:
-```bash
-pip install -r requirements.txt
-```
-
-4. Add Twelve Data API key:
-   - Create `backend/.env` and set `TWELVE_API_SECRET_KEY`
-
-5. Ensure model file exists:
-   - Place your trained `lstm_model.keras` file in `backend/models/` directory
-   - Or train a new model using the Colab notebook
-
-6. Run the server:
-```bash
-python main.py
-```
-
-Backend runs on: http://localhost:8000
-
-### Frontend Setup
-
-1. Navigate to frontend directory:
 ```bash
 cd frontend
-```
-
-2. Install dependencies:
-```bash
 npm install
+npm run dev                 # http://localhost:3000, uses the backend on port 8000
+npm run build               # updates frontend/dist, which the backend serves
 ```
 
-3. Start development server:
-```bash
-npm start
-```
+## API
 
-Frontend runs on: http://localhost:3000
+| Endpoint | Purpose |
+|---|---|
+| `POST /api/predict` | Forecast for one ticker: `{"ticker": "AAPL", "days_ahead": 14}` |
+| `GET /api/predict?ticker=AAPL&days_ahead=14` | The same, for a browser |
+| `POST /api/compare` | Up to six tickers: `{"tickers": ["AAPL", "DIS"], "days_ahead": 30}` |
+| `GET /api/model-info` | Layers and parameter counts |
+| `GET /api/model-stats` | Published results and the backtest |
+| `GET /api/tickers` | Offline tickers, and whether live data is on |
+| `GET /health` | Health check |
 
-## API Endpoints
+Interactive documentation is at http://localhost:8000/docs. The main fields of a forecast:
 
-### POST `/api/predict`
-Predict stock price for a given ticker.
-
-**Request:**
 ```json
 {
   "ticker": "AAPL",
-  "days_ahead": 5
+  "data_source": "snapshot",
+  "current_price": 247.66,
+  "predicted_price": 248.0,
+  "days_ahead": 2,
+  "quantiles": { "q10": [240.37, 238.63], "q50": [248.0, 248.06], "q90": [256.75, 258.28] },
+  "risk": { "value_at_risk": 9.03, "value_at_risk_percent": 3.65 }
 }
 ```
 
-**Response:**
-```json
-{
-  "ticker": "AAPL",
-  "current_price": 247.65,
-  "predicted_price": 257.22,
-  "predictions": [257.22, 255.76, ...],
-  "days_ahead": 5,
-  "recent_prices": [...],
-  "price_change": 9.57,
-  "price_change_percent": 3.86,
-  "timestamp": "2024-01-22T10:30:00"
-}
-```
+`predicted_price` is the next-day median. `risk` refers to the last forecast day.
 
-### GET `/api/model-info`
-Get model architecture and details.
+## Results
 
-### GET `/health`
-Health check endpoint.
+| | Published validation | Backtest of the app |
+|---|---|---|
+| MAE | $7.91 | $9.72 |
+| MAPE | 4.57% | 5.45% |
+| MAPE when assuming no price change | not reported | 5.10% |
+| 80% interval coverage | 78.5% / 81.2% (Table 5.4) | 84.0% (64.9% before calibration) |
 
-## Project Structure
+The two differ because the published validation uses randomly chosen, overlapping windows, scaled with each ticker's full price range, including later prices. The backtest uses only prices known on each forecast day. There the model does not beat the assumption that the price stays where it is, so treat the interval as the useful output rather than the median. Details are in [backend/ML_MODEL.md](backend/ML_MODEL.md).
+
+## Project structure
 
 ```
-GRUForecast/
-├── backend/
-│   ├── main.py                    # FastAPI application
-│   ├── train_model.py             # Training script
-│   ├── models/
-│   │   ├── lstm_model.keras       # Trained model
-│   │   ├── lstm_predictor.py      # Prediction logic
-│   │   └── training_metrics.json  # Training results
-│   ├── data_providers/
-│   │   ├── twelvedata.py          # Twelve Data API client
-│   │   └── ticker_universe.py     # S&P 500 tickers
-│   ├── data_cache/                # Cached stock data
-│   ├── routes/
-│   │   ├── prediction.py          # Prediction endpoints
-│   │   └── model_info.py          # Model info endpoints
-│   └── requirements.txt
-├── frontend/
-│   ├── src/
-│   │   ├── App.tsx                # Main React component
-│   │   └── components/            # UI components
-│   └── package.json
-├── Stock_Predictor_Colab.ipynb    # Google Colab notebook
-├── ARCHITECTURE.md                # Model documentation
-└── README.md
+backend/
+  main.py               API, and host of the built frontend
+  routes/               Forecast and model endpoints
+  models/               Trained model, inference, metrics, calibration
+  data_providers/       Twelve Data, offline snapshots, caching
+  train_model.py        Training
+  evaluate_model.py     Backtest and interval calibration
+  tests/
+frontend/src/           React and TypeScript interface
+Stock_Predictor_Colab.ipynb
 ```
 
-## Model Performance
+More: [architecture](ARCHITECTURE.md), [training and evaluation](backend/ML_MODEL.md), [deployment](DEPLOYMENT_GUIDE.md).
 
-| Metric | Value |
-|--------|-------|
-| Validation MAE (USD) | ~$7.91 |
-| Validation MAPE | ~4.57% |
-| Validation SMAPE | ~4.53% |
-| Training Samples | 15,000+ |
+## Limitations
 
-## Usage
-
-1. Start both backend and frontend servers
-2. Open http://localhost:3000 in your browser
-3. Enter a stock ticker symbol (e.g., AAPL, MSFT, TCS.NS)
-4. Select the number of days to forecast (1-30)
-5. Click "Forecast" to get predictions with confidence bands
-
-## Supported Stock Exchanges
-
-- US Stocks: AAPL, GOOGL, MSFT, TSLA, etc.
-- Indian Stocks: TCS.NS, RELIANCE.NS, INFY.NS, etc.
-- Cryptocurrencies: BTC-USD, ETH-USD
-
-## Documentation
-
-- [ARCHITECTURE.md](ARCHITECTURE.md) - Detailed model architecture with diagrams
-- [backend/ML_MODEL.md](backend/ML_MODEL.md) - Training pipeline documentation
-
-## Notes
-
-- Predictions are for **educational purposes only**
-- Model accuracy depends on training data and market conditions
-- **Not financial advice**
-- Uncertainty bands represent 80% confidence interval
+- For education only, not financial advice.
+- The model sees daily closing prices only: no news, fundamentals or volume.
 
 ## License
 

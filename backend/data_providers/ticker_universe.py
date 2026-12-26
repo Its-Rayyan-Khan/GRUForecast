@@ -1,5 +1,5 @@
 """
-Ticker universe for training (S&P 500 by default).
+Ticker universe for training: 50 large-cap S&P 500 equities, or the whole index.
 """
 from __future__ import annotations
 
@@ -12,6 +12,12 @@ import httpx
 import csv
 import io
 
+
+LARGE_CAP_50 = (
+    "AAPL MSFT GOOGL AMZN NVDA META TSLA BRK.B UNH JNJ V XOM JPM PG MA HD CVX MRK ABBV LLY "
+    "PEP KO COST AVGO WMT MCD CSCO TMO ACN ABT DHR NEE LIN ADBE NKE CRM TXN PM WFC BMY "
+    "UPS RTX ORCL MS QCOM T UNP INTC HON LOW"
+).split()
 
 CACHE_PATH = Path(__file__).resolve().parent / "sp500_tickers.json"
 CACHE_TTL_DAYS = 7

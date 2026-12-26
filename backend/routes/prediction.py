@@ -1,81 +1,100 @@
-"""
-Prediction routes
-"""
-from fastapi import APIRouter, Query, HTTPException, Depends, Request
-from pydantic import BaseModel
-from models.lstm_predictor import LSTMPredictor
+"""Forecast routes."""
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Query
+from pydantic import BaseModel, Field
+
+from data_providers.base import DataError
+from models.gru_forecaster import GRUForecaster
+from routes.dependencies import get_forecaster
 
 router = APIRouter()
+Forecaster = Annotated[GRUForecaster, Depends(get_forecaster)]
+MAX_COMPARE = 6  # the free Twelve Data plan allows 8 requests a minute
 
-def get_predictor(request: Request) -> LSTMPredictor:
-    return request.app.state.predictor
 
 class PredictionRequest(BaseModel):
-    ticker: str
-    days_ahead: int = 1
+    ticker: str = Field(min_length=1, max_length=30, examples=["AAPL"])
+    days_ahead: int = Field(default=1, ge=1, le=30)
+
+
+class CompareRequest(BaseModel):
+    tickers: list[Annotated[str, Field(min_length=1, max_length=30)]] = Field(
+        min_length=1, max_length=MAX_COMPARE, examples=[["AAPL", "ABBV"]]
+    )
+    days_ahead: int = Field(default=30, ge=1, le=30)
+
+
+class Quantiles(BaseModel):
+    q10: list[float]
+    q50: list[float]
+    q90: list[float]
+
+
+class Risk(BaseModel):
+    end_price: float
+    end_change_percent: float
+    value_at_risk: float
+    value_at_risk_percent: float
+    upside: float
+    upside_percent: float
+    band_width_percent: float
+
 
 class PredictionResponse(BaseModel):
     ticker: str
+    currency: str
+    data_source: str
+    as_of: str | None
     current_price: float
     predicted_price: float
-    predictions: list
-    days_ahead: int
-    recent_prices: list
     price_change: float
     price_change_percent: float
+    days_ahead: int
+    predictions: list[float]
+    quantiles: Quantiles
+    forecast_dates: list[str] | None
+    recent_prices: list[float]
+    recent_dates: list[str] | None
+    risk: Risk
+    calibrated: bool
     timestamp: str
 
-@router.post("/predict", response_model=PredictionResponse)
-async def predict(request: PredictionRequest, predictor: LSTMPredictor = Depends(get_predictor)):
-    """
-    Predict stock price for given ticker
-    
-    Args:
-        request: Prediction request with ticker and days ahead
-        
-    Returns:
-        Prediction response with predicted price and analysis
-    """
-    try:
-        if not request.ticker:
-            raise HTTPException(status_code=400, detail="Ticker is required")
-        
-        if request.days_ahead < 1 or request.days_ahead > 30:
-            raise HTTPException(status_code=400, detail="days_ahead must be between 1 and 30")
-        
-        result = predictor.predict_next_price(
-            request.ticker,
-            request.days_ahead
-        )
-        
-        return result
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
 
-@router.get("/predict")
-async def quick_predict(
-    ticker: str = Query(..., description="Stock ticker symbol"),
-    days_ahead: int = Query(1, description="Days ahead to predict"),
-    predictor: LSTMPredictor = Depends(get_predictor),
+class CompareFailure(BaseModel):
+    ticker: str
+    error: str
+
+
+class CompareResponse(BaseModel):
+    results: list[PredictionResponse]
+    failures: list[CompareFailure]
+
+
+# Plain `def` routes run in a thread pool, so inference does not block the server.
+@router.post("/predict", response_model=PredictionResponse)
+def predict(request: PredictionRequest, forecaster: Forecaster):
+    """Q10, Q50 and Q90 forecast for one ticker, up to 30 trading days ahead."""
+    return forecaster.forecast(request.ticker, request.days_ahead)
+
+
+@router.get("/predict", response_model=PredictionResponse)
+def quick_predict(
+    forecaster: Forecaster,
+    ticker: Annotated[str, Query(min_length=1, max_length=30)],
+    days_ahead: Annotated[int, Query(ge=1, le=30)] = 1,
 ):
-    """
-    Quick prediction endpoint for GET requests
-    
-    Args:
-        ticker: Stock ticker symbol (e.g., 'TCS.NS')
-        days_ahead: Number of days ahead to predict (1-30)
-        
-    Returns:
-        Prediction data
-    """
-    try:
-        if not ticker:
-            raise HTTPException(status_code=400, detail="Ticker is required")
-        
-        if days_ahead < 1 or days_ahead > 30:
-            raise HTTPException(status_code=400, detail="days_ahead must be between 1 and 30")
-        
-        result = predictor.predict_next_price(ticker, days_ahead)
-        return result
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    """The same forecast as POST /predict, for a browser or curl."""
+    return forecaster.forecast(ticker, days_ahead)
+
+
+@router.post("/compare", response_model=CompareResponse)
+def compare(request: CompareRequest, forecaster: Forecaster):
+    """Cross-asset comparison (report sections 5.2.3 and 5.2.4)."""
+    results, failures = [], []
+    for ticker in dict.fromkeys(t.strip().upper() for t in request.tickers):
+        try:
+            results.append(forecaster.forecast(ticker, request.days_ahead))
+        except DataError as exc:
+            failures.append({"ticker": ticker, "error": str(exc)})
+    return {"results": results, "failures": failures}

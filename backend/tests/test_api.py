@@ -1,0 +1,68 @@
+import pytest
+
+
+def test_forecast_has_ordered_quantiles_for_every_day(client):
+    response = client.post("/api/predict", json={"ticker": "aapl", "days_ahead": 30})
+    assert response.status_code == 200
+    body = response.json()
+    q = body["quantiles"]
+    assert body["ticker"] == "AAPL"
+    assert body["data_source"] == "snapshot"
+    assert len(q["q10"]) == len(q["q50"]) == len(q["q90"]) == 30
+    assert all(0 < a <= b <= c for a, b, c in zip(q["q10"], q["q50"], q["q90"]))
+    assert body["predictions"] == q["q50"]
+    assert body["predicted_price"] == q["q50"][0]
+    assert body["recent_prices"][-1] == body["current_price"]
+    assert body["calibrated"] is True
+
+
+def test_value_at_risk_is_the_distance_to_q10(client):
+    body = client.get("/api/predict", params={"ticker": "AAPL", "days_ahead": 14}).json()
+    expected = max(body["current_price"] - body["quantiles"]["q10"][-1], 0)
+    assert body["risk"]["value_at_risk"] == pytest.approx(expected)
+
+
+def test_shorter_horizon_is_a_prefix_of_the_longer_one(client):
+    """The model is multi-horizon, so forecasts are not fed back recursively."""
+    short = client.get("/api/predict", params={"ticker": "ABBV", "days_ahead": 5}).json()
+    full = client.get("/api/predict", params={"ticker": "ABBV", "days_ahead": 30}).json()
+    assert full["predictions"][:5] == pytest.approx(short["predictions"])
+
+
+@pytest.mark.parametrize(
+    ("ticker", "days", "status"),
+    [
+        ("ZZZZ", 5, 404),
+        ("../../main", 5, 422),
+        ("   ", 5, 422),
+        ("AAPL", 0, 422),
+        ("AAPL", 31, 422),
+    ],
+)
+def test_bad_requests(client, ticker, days, status):
+    response = client.post("/api/predict", json={"ticker": ticker, "days_ahead": days})
+    assert response.status_code == status
+
+
+def test_compare_reports_failures_separately(client):
+    body = client.post(
+        "/api/compare", json={"tickers": ["AAPL", "aapl", "BRK-B", "ZZZZ"], "days_ahead": 7}
+    ).json()
+    assert [r["ticker"] for r in body["results"]] == ["AAPL", "BRK.B"]
+    assert [f["ticker"] for f in body["failures"]] == ["ZZZZ"]
+
+
+def test_model_matches_the_report(client):
+    info = client.get("/api/model-info").json()
+    assert info["parameters"] == 60442
+    assert (info["sequence_length"], info["horizon"]) == (100, 30)
+    assert info["quantiles"] == [0.1, 0.5, 0.9]
+
+
+def test_stats_tickers_and_health(client):
+    stats = client.get("/api/model-stats").json()
+    assert stats["report"]["overall"]["mape_percent"] == 4.57
+    assert len(stats["backtest"]["horizons"]) == 30
+    tickers = client.get("/api/tickers").json()
+    assert tickers["live"] is False and "AAPL" in tickers["snapshots"]
+    assert client.get("/health").json()["status"] == "healthy"

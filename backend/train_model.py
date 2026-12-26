@@ -1,5 +1,9 @@
 """
-Train LSTM model using Twelve Data for S&P 500 tickers.
+Train GRUForecast (report Algorithm 1): one global GRU-Attention model for all tickers,
+per-ticker Min-Max scaling, 100-day inputs, 30-day targets, Pinball Loss, Adam.
+
+Settings are environment variables; see ML_MODEL.md. After training, run
+evaluate_model.py to refresh the interval calibration and the backtest.
 """
 from __future__ import annotations
 
@@ -7,304 +11,195 @@ import json
 import os
 import time
 from pathlib import Path
-from typing import List, Tuple, Dict
 
 import numpy as np
-import pandas as pd
-import tensorflow as tf
-from sklearn.preprocessing import MinMaxScaler
-from tensorflow import keras
 from dotenv import load_dotenv
+from tensorflow import keras
 
+from data_providers.base import DataError
+from data_providers.ticker_universe import LARGE_CAP_50, load_sp500_tickers
 from data_providers.twelvedata import TwelveDataProvider
-from data_providers.ticker_universe import load_sp500_tickers
-
+from models.quantiles import (
+    Q10,
+    Q50,
+    Q90,
+    QUANTILES,
+    mape,
+    median_mae,
+    picp,
+    pinball,
+    quantile_loss,
+)
 
 BASE_DIR = Path(__file__).resolve().parent
-MODEL_PATH = BASE_DIR / "models" / "lstm_model.keras"
-SCALER_PATH = BASE_DIR / "models" / "scaler.pkl"
-METRICS_PATH = BASE_DIR / "models" / "training_metrics.json"
 CACHE_DIR = BASE_DIR / "data_cache"
 
 
-def build_sequences(
-    series: np.ndarray, sequence_length: int, horizon: int
-) -> Tuple[np.ndarray, np.ndarray]:
-    X, y = [], []
-    for i in range(len(series) - sequence_length - horizon + 1):
-        X.append(series[i : i + sequence_length])
-        y.append(series[i + sequence_length : i + sequence_length + horizon])
-    return np.array(X), np.array(y)
-
-
-QUANTILES = [0.1, 0.5, 0.9]
-
-
-def quantile_loss(y_true: tf.Tensor, y_pred: tf.Tensor) -> tf.Tensor:
-    # y_true: (batch, horizon), y_pred: (batch, horizon, q)
-    losses = []
-    for q_index, q in enumerate(QUANTILES):
-        errors = y_true - y_pred[:, :, q_index]
-        losses.append(tf.maximum(q * errors, (q - 1) * errors))
-    return tf.reduce_mean(tf.add_n(losses))
-
-
-def median_mae(y_true: tf.Tensor, y_pred: tf.Tensor) -> tf.Tensor:
-    median = y_pred[:, :, 1]
-    return tf.reduce_mean(tf.abs(y_true - median))
-
-
-def median_mape(y_true: tf.Tensor, y_pred: tf.Tensor) -> tf.Tensor:
-    median = y_pred[:, :, 1]
-    return tf.reduce_mean(tf.abs((y_true - median) / tf.maximum(y_true, 1e-6))) * 100
-
-
 def build_model(sequence_length: int, horizon: int) -> keras.Model:
-    inputs = keras.layers.Input(shape=(sequence_length, 1))
-    x = keras.layers.GRU(64, return_sequences=True)(inputs)
-    x = keras.layers.Dropout(0.25)(x)
-    attn = keras.layers.MultiHeadAttention(num_heads=4, key_dim=16)(x, x)
-    x = keras.layers.Add()([x, attn])
-    x = keras.layers.LayerNormalization()(x)
-    x = keras.layers.GRU(64)(x)
-    x = keras.layers.Dropout(0.25)(x)
-    outputs = keras.layers.Dense(horizon * len(QUANTILES))(x)
-    outputs = keras.layers.Reshape((horizon, len(QUANTILES)))(outputs)
+    """The network of report figure 4.2: 60,442 parameters for 100 inputs and 30 days."""
+    layers = keras.layers
+    inputs = layers.Input(shape=(sequence_length, 1))
+    x = layers.GRU(64, return_sequences=True)(inputs)
+    x = layers.Dropout(0.25)(x)
+    attention = layers.MultiHeadAttention(num_heads=4, key_dim=16)(x, x)
+    x = layers.Add()([x, attention])
+    x = layers.LayerNormalization()(x)
+    x = layers.GRU(64)(x)
+    x = layers.Dropout(0.25)(x)
+    x = layers.Dense(horizon * len(QUANTILES))(x)
+    outputs = layers.Reshape((horizon, len(QUANTILES)))(x)
 
-    model = keras.Model(inputs=inputs, outputs=outputs)
+    model = keras.Model(inputs=inputs, outputs=outputs, name="gruforecast")
     model.compile(
         optimizer=keras.optimizers.Adam(learning_rate=1e-3),
         loss=quantile_loss,
-        metrics=[median_mae, median_mape],
+        metrics=[median_mae],
     )
     return model
 
 
-def fetch_ticker_series(
-    provider: TwelveDataProvider, ticker: str, days: int
-) -> np.ndarray:
-    df = provider.fetch_time_series(ticker, days=days)
-    if "Close" not in df.columns or df["Close"].isna().all():
-        raise ValueError(f"No close data for {ticker}")
-    return df["Close"].astype(float).values
+def build_sequences(series: np.ndarray, sequence_length: int, horizon: int):
+    """Overlapping sliding windows (report section 4.6.4)."""
+    windows = np.lib.stride_tricks.sliding_window_view(series, sequence_length + horizon)
+    return windows[:, :sequence_length], windows[:, sequence_length:]
 
 
-def load_cached_series(ticker: str, days: int, ttl_days: int) -> np.ndarray | None:
-    cache_path = CACHE_DIR / f"{ticker}.csv"
-    if not cache_path.exists():
-        return None
-    mtime = cache_path.stat().st_mtime
-    age_seconds = time.time() - mtime
-    if age_seconds > ttl_days * 86400:
-        return None
-    data = np.loadtxt(cache_path, delimiter=",", skiprows=1)
-    if data.ndim == 1:
-        closes = data[1:]
-    else:
-        closes = data[:, 1]
-    if len(closes) < days:
-        return None
-    return closes[-days:]
+def load_series(ticker: str, days: int, use_cache: bool, provider, delay: float) -> np.ndarray:
+    path = CACHE_DIR / f"{ticker}.csv"
+    if use_cache and path.exists():
+        return np.loadtxt(path, delimiter=",", skiprows=1)[-days:, 1]
+    if provider is None:
+        raise DataError("not cached, and TWELVE_API_SECRET_KEY is not set")
+    try:
+        closes = provider.fetch(ticker).closes
+    finally:
+        time.sleep(delay)  # stay inside the request quota
+    CACHE_DIR.mkdir(exist_ok=True)
+    rows = np.column_stack([np.arange(len(closes)), closes])
+    np.savetxt(path, rows, delimiter=",", header="index,close", comments="", fmt=["%d", "%.6g"])
+    return closes
 
 
-def save_cached_series(ticker: str, series: np.ndarray) -> None:
-    CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    cache_path = CACHE_DIR / f"{ticker}.csv"
-    timestamps = np.arange(len(series))
-    data = np.column_stack([timestamps, series])
-    header = "index,close"
-    np.savetxt(cache_path, data, delimiter=",", header=header, comments="")
-
-
-def mean_absolute_percentage_error(y_true: np.ndarray, y_pred: np.ndarray) -> float:
-    denom = np.maximum(np.abs(y_true), 1e-6)
-    return float(np.mean(np.abs((y_true - y_pred) / denom)) * 100)
-
-
-def symmetric_mape(y_true: np.ndarray, y_pred: np.ndarray) -> float:
-    denom = np.maximum(np.abs(y_true) + np.abs(y_pred), 1e-6)
-    return float(np.mean(2.0 * np.abs(y_true - y_pred) / denom) * 100)
+def split_samples(positions: np.ndarray, horizon: int, mode: str, seed: int):
+    """Boolean training and validation masks, 85% / 15%."""
+    if mode == "chronological":
+        # Validate on the latest windows only, with a gap so that targets never overlap.
+        cut = np.quantile(positions, 0.85)
+        return positions < cut - horizon, positions >= cut
+    if mode != "random":
+        raise ValueError("TRAIN_SPLIT must be 'random' or 'chronological'")
+    train = np.zeros(len(positions), dtype=bool)
+    order = np.random.default_rng(seed).permutation(len(positions))
+    train[order[: int(len(positions) * 0.85)]] = True
+    return train, ~train
 
 
 def main() -> None:
-    load_dotenv()
-    sequence_length = int(os.getenv("SEQUENCE_LENGTH", "100"))
-    horizon = int(os.getenv("TRAIN_HORIZON", "30"))
-    days = int(os.getenv("TRAIN_DAYS", "730"))
-    max_tickers = int(os.getenv("TRAIN_MAX_TICKERS", "200"))
-    min_price = float(os.getenv("TRAIN_MIN_PRICE", "5"))
-    min_history = int(os.getenv("TRAIN_MIN_HISTORY", str(sequence_length + horizon + 10)))
-    batch_size = int(os.getenv("TRAIN_BATCH_SIZE", "64"))
-    epochs = int(os.getenv("TRAIN_EPOCHS", "20"))
-    seed = int(os.getenv("TRAIN_SEED", "42"))
-    use_cache = os.getenv("TRAIN_USE_CACHE", "false").lower() == "true"
-    cache_ttl_days = int(os.getenv("TRAIN_CACHE_TTL_DAYS", "7"))
+    load_dotenv(BASE_DIR / ".env")
+    env = os.getenv
+    sequence_length = int(env("SEQUENCE_LENGTH", "100"))
+    horizon = int(env("TRAIN_HORIZON", "30"))
+    days = int(env("TRAIN_DAYS", "730"))
+    epochs = int(env("TRAIN_EPOCHS", "20"))
+    batch_size = int(env("TRAIN_BATCH_SIZE", "64"))
+    min_price = float(env("TRAIN_MIN_PRICE", "5"))
+    seed = int(env("TRAIN_SEED", "42"))
+    split = env("TRAIN_SPLIT", "random")
+    use_cache = env("TRAIN_USE_CACHE", "true").lower() == "true"
+    delay = float(env("TRAIN_REQUEST_DELAY", "8"))
+    output_dir = Path(env("TRAIN_OUTPUT_DIR", str(BASE_DIR / "models")))
 
-    provider = TwelveDataProvider.from_env(days=days, interval="1day")
-    tickers = load_sp500_tickers()[:max_tickers]
+    universe = env("TRAIN_UNIVERSE", "large_cap_50")
+    if universe == "large_cap_50":
+        tickers = LARGE_CAP_50
+    elif universe == "cached":
+        tickers = sorted(path.stem for path in CACHE_DIR.glob("*.csv"))
+    elif universe == "sp500":
+        tickers = load_sp500_tickers()
+    else:
+        raise SystemExit("TRAIN_UNIVERSE must be large_cap_50, sp500 or cached")
+    tickers = tickers[: int(env("TRAIN_MAX_TICKERS", "500"))]
 
-    X_all, y_all = [], []
-    raw_all = []
-    skipped = []
-    skipped_low_price = []
-    skipped_short_history = []
-    failures = []
-    scalers: Dict[str, MinMaxScaler] = {}
-    sample_tickers: List[str] = []
-    request_delay = float(os.getenv("TRAIN_REQUEST_DELAY", "0.2"))
+    keras.utils.set_random_seed(seed)
+    provider = TwelveDataProvider.from_env(days=days)
 
+    inputs, targets, lows, spans, positions = [], [], [], [], []
+    trained, skipped = [], {}
     for ticker in tickers:
         try:
-            series = None
-            if use_cache:
-                series = load_cached_series(ticker, days, cache_ttl_days)
-            if series is None:
-                series = fetch_ticker_series(provider, ticker, days)
-                save_cached_series(ticker, series)
-            if len(series) < min_history:
-                skipped_short_history.append(ticker)
-                continue
-            if float(np.nanmin(series)) < min_price:
-                skipped_low_price.append(ticker)
-                continue
-            raw_all.append(series)
-            scaler = MinMaxScaler(feature_range=(0, 1))
-            scaled = scaler.fit_transform(series.reshape(-1, 1)).flatten()
-            X, y = build_sequences(scaled, sequence_length, horizon)
-            if len(X) == 0:
-                skipped.append(ticker)
-                continue
-            X_all.append(X)
-            y_all.append(y)
-            scalers[ticker] = scaler
-            sample_tickers.extend([ticker] * len(X))
-        except Exception as exc:
-            failures.append({"ticker": ticker, "error": str(exc)})
-            skipped.append(ticker)
-        finally:
-            if request_delay > 0:
-                time.sleep(request_delay)
+            closes = load_series(ticker, days, use_cache, provider, delay)
+        except DataError as exc:
+            skipped[ticker] = str(exc)
+            print(f"{ticker}: skipped, {exc}")
+            continue
+        if len(closes) < sequence_length + horizon + 10:
+            skipped[ticker] = "short history"
+            continue
+        low, span = float(closes.min()), float(np.ptp(closes))
+        if low < min_price or span <= 0:
+            skipped[ticker] = "low or flat price"
+            continue
+        X, y = build_sequences((closes - low) / span, sequence_length, horizon)
+        inputs.append(X)
+        targets.append(y)
+        lows.append(np.full(len(X), low))
+        spans.append(np.full(len(X), span))
+        positions.append(np.arange(len(X)))
+        trained.append(ticker)
 
-    if not X_all:
-        failure_sample = failures[:5]
-        raise RuntimeError(
-            "No training data collected. Sample failures: "
-            + json.dumps(failure_sample, indent=2)
-        )
+    if not trained:
+        raise SystemExit("No training data. Set TWELVE_API_SECRET_KEY or TRAIN_UNIVERSE=cached.")
 
-    X = np.concatenate(X_all)
-    y = np.concatenate(y_all)
-    ticker_array = np.array(sample_tickers)
-
-    rng = np.random.default_rng(seed)
-    indices = rng.permutation(len(X))
-    X = X[indices]
-    y = y[indices]
-    ticker_array = ticker_array[indices]
-
-    split_idx = int(len(X) * 0.85)
-    X_train, X_val = X[:split_idx], X[split_idx:]
-    y_train, y_val = y[:split_idx], y[split_idx:]
-    ticker_val = ticker_array[split_idx:]
+    X = np.concatenate(inputs).astype("float32")[..., None]
+    y = np.concatenate(targets).astype("float32")
+    low, span = np.concatenate(lows)[:, None], np.concatenate(spans)[:, None]
+    train, val = split_samples(np.concatenate(positions), horizon, split, seed)
+    print(f"{len(trained)} tickers, {train.sum()} training and {val.sum()} validation windows")
 
     model = build_model(sequence_length, horizon)
-    callbacks = [
-        keras.callbacks.ReduceLROnPlateau(
-            monitor="val_loss", factor=0.5, patience=3, min_lr=1e-5
-        ),
-        keras.callbacks.EarlyStopping(
-            monitor="val_loss", patience=5, restore_best_weights=True
-        ),
-    ]
-    history = model.fit(
-        X_train,
-        y_train,
-        validation_data=(X_val, y_val),
+    model.fit(
+        X[train],
+        y[train],
+        validation_data=(X[val], y[val]),
         epochs=epochs,
         batch_size=batch_size,
-        callbacks=callbacks,
-        verbose=1,
+        callbacks=[
+            keras.callbacks.ReduceLROnPlateau(factor=0.5, patience=3, min_lr=1e-5),
+            keras.callbacks.EarlyStopping(patience=5, restore_best_weights=True),
+        ],
+        verbose=2,
     )
 
-    # Sanity check: predict a small batch and ensure outputs are finite
-    sample_preds = model.predict(X_val[:64], verbose=0)
-    if not np.isfinite(sample_preds).all():
-        raise RuntimeError("Model produced non-finite predictions during sanity check.")
-
-    # Sanity check: compare normalized scale ranges
-    recent_slice = X_val[:64]
-    pred_min = float(sample_preds.min())
-    pred_max = float(sample_preds.max())
-    input_min = float(recent_slice.min())
-    input_max = float(recent_slice.max())
-    if pred_min < -0.5 or pred_max > 1.5:
-        raise RuntimeError(
-            f"Predictions out of expected normalized range: {pred_min:.3f}..{pred_max:.3f}"
-        )
-
-    MODEL_PATH.parent.mkdir(parents=True, exist_ok=True)
-    print(f"Saving model to {MODEL_PATH}")
-    model.save(MODEL_PATH)
-    if not raw_all:
-        raise RuntimeError("Raw data cache is empty; cannot build scaler.")
-
-    with open(SCALER_PATH, "wb") as f:
-        import pickle
-
-        global_scaler = MinMaxScaler(feature_range=(0, 1))
-        all_values = np.concatenate(raw_all)
-        global_scaler.fit(all_values.reshape(-1, 1))
-        print(f"Saving scaler to {SCALER_PATH}")
-        pickle.dump(global_scaler, f)
-
-    # Validation metrics in original price scale using per-ticker scalers
-    val_preds = model.predict(X_val, verbose=0)
-    val_median = val_preds[:, :, 1]
-    denorm_true = []
-    denorm_pred = []
-    for i, ticker in enumerate(ticker_val):
-        scaler = scalers.get(ticker)
-        if scaler is None:
-            continue
-        true_vals = scaler.inverse_transform(y_val[i].reshape(-1, 1)).flatten()
-        pred_vals = scaler.inverse_transform(val_median[i].reshape(-1, 1)).flatten()
-        denorm_true.append(true_vals)
-        denorm_pred.append(pred_vals)
-
-    if denorm_true and denorm_pred:
-        denorm_true_arr = np.concatenate(denorm_true)
-        denorm_pred_arr = np.concatenate(denorm_pred)
-        val_mae_usd = float(np.mean(np.abs(denorm_true_arr - denorm_pred_arr)))
-        val_mape_pct = mean_absolute_percentage_error(denorm_true_arr, denorm_pred_arr)
-        val_smape_pct = symmetric_mape(denorm_true_arr, denorm_pred_arr)
-    else:
-        val_mae_usd = None
-        val_mape_pct = None
-        val_smape_pct = None
-
+    forecast = model.predict(X[val], batch_size=512, verbose=0)
+    if not np.isfinite(forecast).all():
+        raise SystemExit("The model produced non-finite forecasts; nothing was saved.")
+    actual = y[val]
+    prices = actual * span[val] + low[val]
+    median = forecast[..., Q50] * span[val] + low[val]
+    per_quantile = [pinball(actual, forecast[..., i], q) for i, q in enumerate(QUANTILES)]
     metrics = {
-        "train_loss": history.history["loss"][-1],
-        "train_mae": history.history["median_mae"][-1],
-        "train_mape": history.history["median_mape"][-1],
-        "val_loss": history.history["val_loss"][-1],
-        "val_mae": history.history["val_median_mae"][-1],
-        "val_mape": history.history["val_median_mape"][-1],
-        "val_mae_usd": val_mae_usd,
-        "val_mape_percent": val_mape_pct,
-        "val_smape_percent": val_smape_pct,
-        "predicted_range": {"min": pred_min, "max": pred_max},
-        "input_range": {"min": input_min, "max": input_max},
+        "parameters": model.count_params(),
+        "split": split,
+        "val_loss": sum(per_quantile),
+        "val_mae": float(np.abs(actual - forecast[..., Q50]).mean()),
+        "val_mae_usd": float(np.abs(prices - median).mean()),
+        "val_mape_percent": mape(prices, median),
+        "val_picp_percent": picp(actual, forecast[..., Q10], forecast[..., Q90]),
+        "val_pinball": dict(zip(("q10", "q50", "q90"), per_quantile)),
         "sequence_length": sequence_length,
         "horizon": horizon,
         "days": days,
-        "num_samples": int(len(X)),
-        "skipped_tickers": skipped,
-        "skipped_low_price": skipped_low_price,
-        "skipped_short_history": skipped_short_history,
-        "failed_tickers": failures,
+        "num_samples": len(X),
+        "trained_tickers": trained,
+        "skipped_tickers": sorted(skipped),
+        "skipped_reasons": skipped,
     }
-    print(f"Saving metrics to {METRICS_PATH}")
-    METRICS_PATH.write_text(json.dumps(metrics, indent=2))
+
+    output_dir.mkdir(parents=True, exist_ok=True)
+    model.save(output_dir / "gru_attention_model.keras")
+    (output_dir / "training_metrics.json").write_text(json.dumps(metrics, indent=2) + "\n")
+    print(json.dumps({k: v for k, v in metrics.items() if k.startswith("val")}, indent=2))
+    print(f"Saved to {output_dir}. Now run: python evaluate_model.py")
 
 
 if __name__ == "__main__":

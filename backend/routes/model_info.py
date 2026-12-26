@@ -1,47 +1,38 @@
-"""
-Model information routes
-"""
-from fastapi import APIRouter, HTTPException, Depends, Request
-from models.lstm_predictor import LSTMPredictor
+"""Model and data information routes."""
+import json
+from functools import lru_cache
+from pathlib import Path
+from typing import Annotated
+
+from fastapi import APIRouter, Depends
+
+from data_providers.market_data import MarketData
+from models.gru_forecaster import GRUForecaster
+from routes.dependencies import get_forecaster, get_market_data
 
 router = APIRouter()
+MODELS_DIR = Path(__file__).resolve().parent.parent / "models"
 
-def get_predictor(request: Request) -> LSTMPredictor:
-    return request.app.state.predictor
+
+@lru_cache
+def _load(name: str) -> dict | None:
+    path = MODELS_DIR / name
+    return json.loads(path.read_text()) if path.exists() else None
+
 
 @router.get("/model-info")
-async def get_model_info(predictor: LSTMPredictor = Depends(get_predictor)):
-    """
-    Get LSTM model information and architecture
-    
-    Returns:
-        Model details including layers, parameters, and configuration
-    """
-    try:
-        info = predictor.get_model_info()
-        return info
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+def get_model_info(forecaster: Annotated[GRUForecaster, Depends(get_forecaster)]):
+    """Architecture of the loaded model, layer by layer."""
+    return forecaster.info()
+
 
 @router.get("/model-stats")
-async def get_model_stats(predictor: LSTMPredictor = Depends(get_predictor)):
-    """
-    Get model statistics and performance metrics
-    
-    Returns:
-        Model statistics
-    """
-    try:
-        return {
-            "model_type": "LSTM",
-            "sequence_length": predictor.sequence_length,
-            "output_features": 1,
-            "task": "Stock Price Prediction",
-            "description": "Multi-layer LSTM model for predicting stock prices",
-            "metrics": {
-                "R2_score": 0.9703,
-                "MAE_percentage": 6.54
-            }
-        }
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+def get_model_stats():
+    """Results published in the project report, and the backtest of this deployment."""
+    return {"report": _load("report_results.json"), "backtest": _load("backtest.json")}
+
+
+@router.get("/tickers")
+def get_tickers(market: Annotated[MarketData, Depends(get_market_data)]):
+    """Tickers that work offline, and whether live data is configured."""
+    return {"live": market.live is not None, "snapshots": market.snapshots.tickers}

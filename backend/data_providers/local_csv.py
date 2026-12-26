@@ -1,62 +1,28 @@
-"""
-Local CSV data provider for stock prices - uses cached data files.
-"""
+"""Offline price snapshots in data_cache/ (daily closes, without dates)."""
 from __future__ import annotations
 
-from dataclasses import dataclass
-from datetime import datetime, timedelta
-from typing import Optional, List, Dict
-import os
+from pathlib import Path
+
 import pandas as pd
 
-
-class LocalDataError(Exception):
-    """Raised when local data is not available."""
-
-
-@dataclass
-class LocalDataConfig:
-    cache_dir: str
-    days: int = 365
+from data_providers.base import PriceSeries, TickerNotFoundError, normalize_ticker
 
 
 class LocalDataProvider:
-    def __init__(self, config: LocalDataConfig):
-        self.config = config
+    def __init__(self, cache_dir: Path):
+        self.files = {path.stem.upper(): path for path in sorted(Path(cache_dir).glob("*.csv"))}
 
-    @classmethod
-    def from_cache_dir(cls, cache_dir: str = None, days: int = 365) -> "LocalDataProvider":
-        if cache_dir is None:
-            base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-            cache_dir = os.path.join(base_dir, "data_cache")
-        return cls(LocalDataConfig(cache_dir=cache_dir, days=days))
+    @property
+    def tickers(self) -> list[str]:
+        return list(self.files)
 
-    def fetch_time_series(self, ticker: str, days: Optional[int] = None) -> pd.DataFrame:
-        """
-        Fetch time series data from local CSV cache.
-        """
-        csv_file = os.path.join(self.config.cache_dir, f"{ticker}.csv")
-        
-        if not os.path.exists(csv_file):
-            available = os.listdir(self.config.cache_dir)[:10]
-            raise LocalDataError(f"Ticker {ticker} not found in cache. Available: {available}")
-        
-        df = pd.read_csv(csv_file)
-        
-        if 'close' in df.columns and 'index' in df.columns:
-            df = df.rename(columns={'index': 'day', 'close': 'Close'})
-            df['Date'] = pd.date_range(start='2024-01-01', periods=len(df), freq='D')
-        elif 'Date' not in df.columns or 'Close' not in df.columns:
-            raise LocalDataError(f"Invalid CSV format for {ticker}")
-        
-        if 'Date' not in df.columns:
-            df['Date'] = pd.date_range(start='2024-01-01', periods=len(df), freq='D')
-        
-        df.sort_values("Date", inplace=True)
-        df.reset_index(drop=True, inplace=True)
-        
-        output_days = days if days is not None else self.config.days
-        if len(df) > output_days:
-            df = df.tail(output_days)
-        
-        return df
+    def fetch(self, ticker: str) -> PriceSeries:
+        symbol = normalize_ticker(ticker)
+        path = self.files.get(symbol) or self.files.get(symbol.replace("-", "."))
+        if path is None:
+            raise TickerNotFoundError(
+                f"No offline snapshot for {symbol}. Set TWELVE_API_SECRET_KEY in backend/.env "
+                "to use live data for any ticker."
+            )
+        closes = pd.read_csv(path)["close"].dropna().to_numpy(dtype=float)
+        return PriceSeries(path.stem.upper(), closes, dates=None, source="snapshot")

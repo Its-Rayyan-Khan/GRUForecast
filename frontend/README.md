@@ -1,31 +1,12 @@
-# Stock Predictor Frontend (Vite + shadcn/ui)
+# Frontend
 
-Modern React + TypeScript frontend with Tailwind and shadcn/ui components.
-
-## Setup
+React 18, TypeScript, Tailwind CSS, Recharts and Axios.
 
 ```bash
-cd frontend
-bun install
+npm install
+npm run dev      # http://localhost:3000, sends /api to http://localhost:8000
+npm run lint
+npm run build    # updates dist/, which the backend serves
 ```
 
-## Development
-
-```bash
-bun run dev
-```
-
-The dev server runs on http://localhost:5173 and proxies `/api` to `http://localhost:8000`.
-
-## Build
-
-```bash
-bun run build
-bun run preview
-```
-
-## Notes
-
-- The frontend calls the backend via relative `/api` routes.
-- Tailwind is configured via `@tailwindcss/vite`.
-- Dark mode is enabled by default in `src/main.tsx`.
+To host the frontend separately, set `VITE_API_BASE` when building, for example `https://your-backend.example.com/api`.

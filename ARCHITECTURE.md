@@ -199,7 +199,7 @@ Reshape((30, 3))    # Reshape to (30, 3)
 ```mermaid
 flowchart TB
     subgraph "Data Collection"
-        A[S&P 500 Tickers] --> B[yfinance API]
+        A[S&P 500 Tickers] --> B[Twelve Data API]
         B --> C[Raw Price Data<br/>730 days per stock]
     end
     
@@ -332,7 +332,7 @@ flowchart TB
     end
     
     subgraph "Data Fetch"
-        A --> B[Fetch 365 Days<br/>from yfinance]
+        A --> B[Fetch 365 Days<br/>from Twelve Data]
         B --> C[Extract Last 100 Days]
     end
     

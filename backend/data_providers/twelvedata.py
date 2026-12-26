@@ -1,91 +1,87 @@
-"""
-Twelve Data provider for historical stock prices.
-"""
+"""Twelve Data provider for real-time daily closes."""
 from __future__ import annotations
 
-from dataclasses import dataclass
-from datetime import datetime, timedelta
-from typing import Optional, List, Dict
 import os
+import re
 
 import httpx
 import pandas as pd
 
+from data_providers.base import (
+    DataError,
+    PriceSeries,
+    RateLimitError,
+    TickerNotFoundError,
+    normalize_ticker,
+)
 
-class TwelveDataError(Exception):
-    """Raised when Twelve Data returns an error response."""
+# Yahoo-style suffixes, so TCS.NS works as well as Twelve Data's TCS + exchange=NSE.
+EXCHANGE_SUFFIXES = {".NS": "NSE", ".BO": "BSE"}
+CRYPTO_PAIR = re.compile(r"^([A-Z0-9]+)-(USD|EUR|GBP|INR)$")
+SHARE_CLASS = re.compile(r"^([A-Z]+)-([A-Z])$")
 
 
-@dataclass
-class TwelveDataConfig:
-    api_key: str
-    base_url: str = "https://api.twelvedata.com"
-    interval: str = "1day"
-    days: int = 365
-    timeout_seconds: int = 20
+def to_query(ticker: str) -> dict[str, str]:
+    """Translate a user-facing ticker to Twelve Data query parameters."""
+    for suffix, exchange in EXCHANGE_SUFFIXES.items():
+        if ticker.endswith(suffix):
+            return {"symbol": ticker.removesuffix(suffix), "exchange": exchange}
+    if match := CRYPTO_PAIR.match(ticker):
+        return {"symbol": f"{match[1]}/{match[2]}"}
+    if match := SHARE_CLASS.match(ticker):
+        return {"symbol": f"{match[1]}.{match[2]}"}
+    return {"symbol": ticker}
 
 
 class TwelveDataProvider:
-    def __init__(self, config: TwelveDataConfig):
-        self.config = config
+    def __init__(self, api_key: str, days: int = 365, client: httpx.Client | None = None):
+        self.api_key = api_key
+        self.days = min(max(days, 1), 5000)
+        self.client = client or httpx.Client(base_url="https://api.twelvedata.com", timeout=20)
 
     @classmethod
-    def from_env(cls, days: int = 365, interval: str = "1day") -> "TwelveDataProvider":
+    def from_env(cls, days: int = 365) -> "TwelveDataProvider | None":
         api_key = os.getenv("TWELVE_API_SECRET_KEY", "").strip()
-        if not api_key:
-            raise TwelveDataError("TWELVE_API_SECRET_KEY is not set")
-        return cls(TwelveDataConfig(api_key=api_key, days=days, interval=interval))
+        return cls(api_key, days) if api_key else None
 
-    def fetch_time_series(self, ticker: str, days: Optional[int] = None) -> pd.DataFrame:
-        """
-        Fetch time series data from Twelve Data and return a DataFrame
-        with a 'Close' column sorted ascending by date.
-        """
-        output_days = days if days is not None else self.config.days
-        # Twelve Data caps outputsize depending on plan; keep it reasonable.
-        outputsize = min(max(int(output_days), 1), 5000)
+    def fetch(self, ticker: str) -> PriceSeries:
+        symbol = normalize_ticker(ticker)
+        try:
+            response = self.client.get(
+                "/time_series",
+                params={**to_query(symbol), "interval": "1day", "outputsize": self.days},
+                # A header, unlike a query parameter, stays out of logs and error messages.
+                headers={"Authorization": f"apikey {self.api_key}"},
+            )
+            data = response.json()
+        except (httpx.HTTPError, ValueError) as exc:
+            raise DataError("Twelve Data could not be reached.") from exc
 
-        params = {
-            "symbol": ticker,
-            "interval": self.config.interval,
-            "outputsize": outputsize,
-            "apikey": self.config.api_key,
-            "format": "JSON",
-        }
+        if not isinstance(data, dict) or data.get("status") == "error" or response.is_error:
+            data = data if isinstance(data, dict) else {}
+            code = data.get("code", response.status_code)
+            if code == 429:
+                raise RateLimitError("The Twelve Data request limit is reached. Try again in a minute.")
+            if code in (400, 404):
+                raise TickerNotFoundError(f"Twelve Data has no daily prices for {symbol}.")
+            if code in (401, 403):
+                raise DataError(
+                    f"Twelve Data refused the request for {symbol}: the API key is invalid "
+                    "or its plan does not include this symbol."
+                )
+            raise DataError("Twelve Data returned an error.")
 
-        url = f"{self.config.base_url}/time_series"
-
-        with httpx.Client(timeout=self.config.timeout_seconds) as client:
-            response = client.get(url, params=params)
-        data = response.json()
-
-        if isinstance(data, dict) and data.get("status") == "error":
-            raise TwelveDataError(data.get("message", "Unknown Twelve Data error"))
-
-        values = data.get("values") if isinstance(data, dict) else None
-        if not values:
-            raise TwelveDataError("No data returned from Twelve Data")
-
-        df = self._values_to_dataframe(values)
-        if df.empty:
-            raise TwelveDataError("No usable data returned from Twelve Data")
-
-        return df
-
-    def _values_to_dataframe(self, values: List[Dict[str, str]]) -> pd.DataFrame:
-        rows = []
-        for item in values:
-            close_value = item.get("close")
-            date_value = item.get("datetime")
-            if close_value is None or date_value is None:
-                continue
-            rows.append({"Date": date_value, "Close": float(close_value)})
-
-        if not rows:
-            return pd.DataFrame()
-
-        df = pd.DataFrame(rows)
-        df["Date"] = pd.to_datetime(df["Date"])
-        df.sort_values("Date", inplace=True)
-        df.reset_index(drop=True, inplace=True)
-        return df
+        frame = pd.DataFrame(data.get("values") or [], columns=["datetime", "close"])
+        frame["datetime"] = pd.to_datetime(frame["datetime"], errors="coerce")
+        frame["close"] = pd.to_numeric(frame["close"], errors="coerce")
+        frame = frame.dropna().query("close > 0").sort_values("datetime")
+        if frame.empty:
+            raise TickerNotFoundError(f"Twelve Data has no daily prices for {symbol}.")
+        meta = data.get("meta") or {}
+        return PriceSeries(
+            symbol,
+            frame["close"].to_numpy(dtype=float),
+            pd.DatetimeIndex(frame["datetime"]),
+            source="live",
+            currency=meta.get("currency") or "USD",
+        )
