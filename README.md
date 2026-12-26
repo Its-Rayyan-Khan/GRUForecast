@@ -146,6 +146,7 @@ More: [architecture](ARCHITECTURE.md), [training and evaluation](backend/ML_MODE
 ## Limitations
 
 - For education only, not financial advice.
+- Forecast dates skip weekends but not market holidays.
 - The model sees daily closing prices only: no news, fundamentals or volume.
 
 ## License
