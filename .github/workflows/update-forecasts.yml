@@ -1,0 +1,49 @@
+name: Update forecasts
+
+# Every trading day after the US market closes: fetch new prices, rerun the model and
+# commit the result. The push makes Vercel publish the website again.
+on:
+  schedule:
+    - cron: "17 22 * * 1-5" # UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: update-forecasts
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      TF_CPP_MIN_LOG_LEVEL: "3"
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - run: pip install -q -r backend/requirements.txt
+      - name: Fetch the latest prices
+        working-directory: backend
+        env:
+          TWELVE_API_SECRET_KEY: ${{ secrets.TWELVE_API_SECRET_KEY }}
+        run: python fetch_data.py --website
+      - name: Run the model
+        working-directory: backend
+        run: python export_saved.py
+      - name: Commit the new forecasts
+        run: |
+          cp -r frontend/public/saved frontend/dist/
+          git add frontend/public/saved frontend/dist/saved
+          if git diff --cached --quiet; then echo "No new prices."; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -qm "Update the website's forecasts"
+          git restore .
+          git pull -q --rebase origin main
+          git push -q origin HEAD:main

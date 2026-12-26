@@ -126,6 +126,14 @@ TensorFlow needs about 1 GB of memory, more than most free plans offer.
 
 **Separate website** (Vercel or similar): deploy the backend as above. Then create a Vite project with root directory `frontend`, set `VITE_API_BASE` to `https://<backend>/api`, and set `CORS_ORIGINS` on the backend to the website's address. Website and backend must be the same version.
 
-**Website without a backend:** without `VITE_API_BASE`, a site such as Vercel shows saved forecasts of 20 stocks from `frontend/public/saved`. To refresh them, run `python export_saved.py` in `backend/` and then `npm run build` in `frontend/`.
+**Website without a backend:** without `VITE_API_BASE`, a site such as Vercel shows saved forecasts of 20 stocks from `frontend/public/saved`.
+
+**Daily update:** `.github/workflows/update-forecasts.yml` refreshes these forecasts on GitHub after every US trading day, at about 22:17 UTC. It needs your data key once:
+
+1. On GitHub, open **Settings → Secrets and variables → Actions → New repository secret**.
+2. Name it `TWELVE_API_SECRET_KEY`, paste your key and save.
+3. To update right away, open **Actions → Update forecasts → Run workflow**.
+
+If a price cannot be fetched, the run fails and the website keeps the last forecasts. The update commits to `main`, so run `git pull` before you push your own changes. To refresh by hand, run `python fetch_data.py --website` and `python export_saved.py` in `backend/`, then `npm run build` in `frontend/`.
 
 The API has no login and no request limit. Add both before you share it widely, because every new stock uses your data quota.
