@@ -79,10 +79,8 @@ class GRUForecaster:
             output = np.asarray(self.model(batch, training=False), dtype=float)
         return np.sort(output, axis=-1)  # quantiles may never cross
 
-    def forecast(self, ticker: str, days_ahead: int) -> dict:
-        if not 1 <= days_ahead <= self.horizon:
-            raise ValueError(f"days_ahead must be between 1 and {self.horizon}")
-
+    def _load_inputs(self, ticker: str) -> tuple[PriceSeries, np.ndarray, np.ndarray, float, float]:
+        """The series, its closes, the scaled model input, and the scaling."""
         series = self.data_provider.fetch(ticker)
         closes = series.closes[-self.lookback :]
         if len(closes) < self.sequence_length:
@@ -92,7 +90,36 @@ class GRUForecaster:
             )
 
         low, span = min_max(closes)
-        scaled = (closes[-self.sequence_length :] - low) / span
+        return series, closes, (closes[-self.sequence_length :] - low) / span, low, span
+
+    def explain(self, ticker: str) -> dict:
+        """What the first GRU and the attention heads compute for the current input."""
+        series, closes, scaled, _, _ = self._load_inputs(ticker)
+        layers = keras.layers
+        gru = next(x for x in self.model.layers if isinstance(x, layers.GRU))
+        attention = next(x for x in self.model.layers if isinstance(x, layers.MultiHeadAttention))
+        with self._lock:
+            states = gru(scaled.astype(np.float32)[None, :, None])
+            _, scores = attention(states, states, return_attention_scores=True)
+        dates = series.dates
+        return {
+            "ticker": series.ticker,
+            "currency": series.currency,
+            "closes": closes[-self.sequence_length :].tolist(),
+            "dates": None
+            if dates is None
+            else [d.strftime("%Y-%m-%d") for d in dates[-self.sequence_length :]],
+            # (units, days)
+            "gru_states": np.asarray(states)[0].T.astype(float).round(4).tolist(),
+            # (heads, days): the share of attention each day receives, summing to 1 per head
+            "attention": np.asarray(scores)[0].mean(axis=1).astype(float).round(6).tolist(),
+        }
+
+    def forecast(self, ticker: str, days_ahead: int) -> dict:
+        if not 1 <= days_ahead <= self.horizon:
+            raise ValueError(f"days_ahead must be between 1 and {self.horizon}")
+
+        series, closes, scaled, low, span = self._load_inputs(ticker)
         quantiles = self.predict_quantiles(scaled[None])[0]
         quantiles[:, Q10] -= self.widening[:, 0]
         quantiles[:, Q90] += self.widening[:, 1]

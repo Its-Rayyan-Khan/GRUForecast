@@ -42,6 +42,15 @@ export type ModelInfo = {
   layers: { name: string; type: string; output_shape: (number | null)[]; parameters: number }[]
 }
 
+export type Explanation = {
+  ticker: string
+  currency: string
+  closes: number[]
+  dates: string[] | null
+  gru_states: number[][]
+  attention: number[][]
+}
+
 type Errors = { mae_usd: number; mape_percent: number; naive_mape_percent: number }
 
 export type ModelStats = {
@@ -88,6 +97,9 @@ export const compare = (tickers: string[], days_ahead: number) =>
   http.post<Comparison>('/compare', { tickers, days_ahead }).then((r) => r.data)
 
 export const getTickers = () => http.get<Tickers>('/tickers').then((r) => r.data)
+
+export const explain = (ticker: string) =>
+  http.get<Explanation>('/explain', { params: { ticker } }).then((r) => r.data)
 
 export const getModel = async () => {
   const [info, stats] = await Promise.all([

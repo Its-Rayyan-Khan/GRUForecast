@@ -9,10 +9,11 @@ import {
   YAxis,
 } from 'recharts'
 
+import { InsideModel } from '@/components/InsideModel'
 import { DataTable, ErrorNote, LegendKey, Stat } from '@/components/shared'
 import { Card } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
-import { errorMessage, getModel, type ModelInfo, type ModelStats } from '@/lib/api'
+import { errorMessage, getModel, type ModelInfo, type ModelStats, type Tickers } from '@/lib/api'
 
 const LAYERS: Record<string, [string, string]> = {
   InputLayer: ['Input', 'The last 100 closes, scaled per ticker to 0–1'],
@@ -25,7 +26,7 @@ const LAYERS: Record<string, [string, string]> = {
   Reshape: ['Output', 'Q10, Q50 and Q90 for each of 30 days'],
 }
 
-export function ModelView() {
+export function ModelView({ tickers }: { tickers: Tickers | null }) {
   const [model, setModel] = useState<{ info: ModelInfo; stats: ModelStats } | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -40,6 +41,7 @@ export function ModelView() {
 
   return (
     <div className="space-y-5">
+      <InsideModel tickers={tickers} />
       <Card title="Published results" note={`${report.source}.`}>
         <dl className="grid grid-cols-2 gap-5 md:grid-cols-5">
           <Stat label="Price MAE" value={`$${report.overall.mae_usd}`} />

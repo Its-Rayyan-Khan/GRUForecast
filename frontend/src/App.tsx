@@ -31,7 +31,7 @@ function App() {
       <header className="border-b bg-surface">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-8 px-4 sm:px-6">
           <div className="flex items-center gap-2.5 py-3">
-            <img src="/favicon.svg" alt="" className="size-7" />
+            <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" className="size-7" />
             <span className="font-semibold tracking-tight">GRUForecast</span>
           </div>
           <TabsList className="order-last w-full sm:order-none sm:w-auto sm:self-end">
@@ -65,7 +65,7 @@ function App() {
           <CompareView tickers={tickers} />
         </TabsContent>
         <TabsContent value="model">
-          <ModelView />
+          <ModelView tickers={tickers} />
         </TabsContent>
       </main>
       <footer className="mx-auto w-full max-w-7xl px-4 pb-8 text-sm text-muted sm:px-6">

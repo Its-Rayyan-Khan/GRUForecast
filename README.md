@@ -40,7 +40,7 @@ The notebook includes:
 - 30-day forecasts with Q10, Q50 and Q90 for every day, drawn as a fan chart
 - Value at Risk, upside and interval width for the chosen horizon
 - Side-by-side comparison of up to six tickers
-- Model page with the architecture, the published results and a backtest of the app itself
+- Model page with a look inside the network, the architecture, the published results and a backtest of the app itself
 - Live prices from Twelve Data, or 37 bundled price histories when no key is set
 - Dark and light themes, CSV export
 
@@ -95,6 +95,7 @@ npm run build               # updates frontend/dist, which the backend serves
 | `GET /api/predict?ticker=AAPL&days_ahead=14` | The same, for a browser |
 | `POST /api/compare` | Up to six tickers: `{"tickers": ["AAPL", "DIS"], "days_ahead": 30}` |
 | `GET /api/model-info` | Layers and parameter counts |
+| `GET /api/explain?ticker=AAPL` | GRU states and attention weights for the current input |
 | `GET /api/model-stats` | Published results and the backtest |
 | `GET /api/tickers` | Offline tickers, and whether live data is on |
 | `GET /health` | Health check |

@@ -4,7 +4,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 
 from data_providers.market_data import MarketData
 from models.gru_forecaster import GRUForecaster
@@ -24,6 +24,15 @@ def _load(name: str) -> dict | None:
 def get_model_info(forecaster: Annotated[GRUForecaster, Depends(get_forecaster)]):
     """Architecture of the loaded model, layer by layer."""
     return forecaster.info()
+
+
+@router.get("/explain")
+def explain(
+    forecaster: Annotated[GRUForecaster, Depends(get_forecaster)],
+    ticker: Annotated[str, Query(min_length=1, max_length=30)],
+):
+    """GRU states and attention weights for one ticker's current input."""
+    return forecaster.explain(ticker)
 
 
 @router.get("/model-stats")

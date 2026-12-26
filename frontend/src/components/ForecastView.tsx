@@ -185,7 +185,7 @@ function Result({ prediction: p, live, stale }: { prediction: Prediction; live: 
               {percent(p.price_change_percent)}).
             </p>
           </div>
-          <Button variant="quiet" onClick={() => downloadCsv(p)}>
+          <Button variant="quiet" data-export onClick={() => downloadCsv(p)}>
             <Download className="size-4" aria-hidden /> CSV
           </Button>
         </div>

@@ -59,6 +59,13 @@ def test_model_matches_the_report(client):
     assert info["quantiles"] == [0.1, 0.5, 0.9]
 
 
+def test_explain_returns_states_and_normalised_attention(client):
+    body = client.get("/api/explain", params={"ticker": "AAPL"}).json()
+    assert len(body["closes"]) == 100
+    assert (len(body["gru_states"]), len(body["gru_states"][0])) == (64, 100)
+    assert [sum(head) for head in body["attention"]] == pytest.approx([1] * 4, abs=1e-3)
+
+
 def test_stats_tickers_and_health(client):
     stats = client.get("/api/model-stats").json()
     assert stats["report"]["overall"]["mape_percent"] == 4.57
