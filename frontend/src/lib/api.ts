@@ -1,5 +1,7 @@
 import axios from 'axios'
 
+import { saved, SavedError } from '@/lib/saved'
+
 export type Direction = 'up' | 'down' | 'unclear'
 
 export type Prediction = {
@@ -139,32 +141,41 @@ const http = axios.create({
   timeout: 60_000,
 })
 
-export const predict = (ticker: string, days_ahead: number) =>
-  http.post<Prediction>('/predict', { ticker, days_ahead }).then((r) => r.data)
-
-export const compare = (tickers: string[], days_ahead: number) =>
-  http.post<Comparison>('/compare', { tickers, days_ahead }).then((r) => r.data)
-
-export const getTickers = () => http.get<Tickers>('/tickers').then((r) => r.data)
-
-export const explain = (ticker: string) =>
-  http.get<Explanation>('/explain', { params: { ticker } }).then((r) => r.data)
-
-export const getReasons = (ticker: string) =>
-  http.get<Reasons>('/reasons', { params: { ticker } }).then((r) => r.data)
-
-export const compareModels = (ticker: string) =>
-  http.get<ModelPaths>('/models', { params: { ticker } }).then((r) => r.data)
-
-export const getModel = async () => {
-  const [info, stats] = await Promise.all([
-    http.get<ModelInfo>('/model-info'),
-    http.get<ModelStats>('/model-stats'),
-  ])
-  return { info: info.data, stats: stats.data }
+const server = {
+  predict: (ticker: string, days_ahead: number) =>
+    http.post<Prediction>('/predict', { ticker, days_ahead }).then((r) => r.data),
+  compare: (tickers: string[], days_ahead: number) =>
+    http.post<Comparison>('/compare', { tickers, days_ahead }).then((r) => r.data),
+  getTickers: () => http.get<Tickers>('/tickers').then((r) => r.data),
+  explain: (ticker: string) => http.get<Explanation>('/explain', { params: { ticker } }).then((r) => r.data),
+  getReasons: (ticker: string) => http.get<Reasons>('/reasons', { params: { ticker } }).then((r) => r.data),
+  compareModels: (ticker: string) => http.get<ModelPaths>('/models', { params: { ticker } }).then((r) => r.data),
+  getModel: async () => {
+    const [info, stats] = await Promise.all([
+      http.get<ModelInfo>('/model-info'),
+      http.get<ModelStats>('/model-stats'),
+    ])
+    return { info: info.data, stats: stats.data }
+  },
 }
 
+// A host with only the website answers 404: use the saved forecasts there. Any other
+// failure means that the backend is down, and the server calls then report it.
+const source: Promise<typeof server> = http.get('/tickers').then(
+  () => server,
+  (error) => (axios.isAxiosError(error) && error.response?.status === 404 ? saved : server)
+)
+
+export const predict = async (ticker: string, days: number) => (await source).predict(ticker, days)
+export const compare = async (tickers: string[], days: number) => (await source).compare(tickers, days)
+export const getTickers = async () => (await source).getTickers()
+export const explain = async (ticker: string) => (await source).explain(ticker)
+export const getReasons = async (ticker: string) => (await source).getReasons(ticker)
+export const compareModels = async (ticker: string) => (await source).compareModels(ticker)
+export const getModel = async () => (await source).getModel()
+
 export function errorMessage(error: unknown): string {
+  if (error instanceof SavedError) return error.message
   if (axios.isAxiosError(error)) {
     const detail: unknown = error.response?.data?.detail
     if (typeof detail === 'string') return detail

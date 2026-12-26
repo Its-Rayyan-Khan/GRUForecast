@@ -8,7 +8,7 @@
 
 A neural network that predicts a low, an expected and a high price for each of the next 30 trading days, with a website that explains every forecast.
 
-[Quick start](#quick-start) · [How it works](#how-it-works) · [Results](#results) · [Setup guide](SETUP.md) · [Full project guide (PDF)](docs/Hybrid-GRU-Attention-Project-Guide.pdf)
+[Live demo](https://gru-forecast.vercel.app) · [Quick start](#quick-start) · [How it works](#how-it-works) · [Results](#results) · [Setup guide](SETUP.md) · [Full project guide (PDF)](docs/Hybrid-GRU-Attention-Project-Guide.pdf)
 
 </div>
 
@@ -105,6 +105,7 @@ backend/
   data_providers/       Live prices, saved prices, caching
   data_cache/           Saved prices of 81 stocks
   train_model.py        Trains the networks
+  export_saved.py       Saves the forecasts for the online demo
   evaluate_model.py     Tests all models and calibrates the range
   tests/                28 automated tests
 frontend/
