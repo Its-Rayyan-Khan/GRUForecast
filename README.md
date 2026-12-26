@@ -24,7 +24,7 @@ A neural network that predicts a low, an expected and a high price for each of t
 | **How it works** | The whole calculation with the network's real numbers |
 | **Why hybrid** | Where the model beats the others, and where it does not |
 
-It uses live prices with a free data key, and saved prices of 81 stocks without one. The [live demo](https://gru-forecast.vercel.app) shows 20 stocks and is updated after every trading day. It works on phones and computers, in a dark and a light theme.
+It uses live prices with a free data key, and saved prices of 81 stocks without one. The [live demo](https://gru-forecast.vercel.app) shows 20 stocks with saved prices up to 24 December 2026. It works on phones and computers, in a dark and a light theme.
 
 ## Quick start
 
@@ -112,7 +112,7 @@ frontend/
   src/                  Website source
   dist/                 Built website, served by the backend
 docs/                   Project guide (PDF) and images
-.github/workflows/      Updates the live demo every trading day
+.github/workflows/      Updates the live demo, started by hand
 setup_project.py        Installs and checks everything
 run.bat, run.sh         Start the app
 Stock_Predictor_Colab.ipynb   The original training notebook

@@ -2,7 +2,7 @@
 Save the forecasts that the website shows when it runs without a backend, as on Vercel.
 
 Usage: python export_saved.py   (writes frontend/public/saved; then run `npm run build`)
-.github/workflows/update-forecasts.yml runs it after every trading day.
+.github/workflows/update-forecasts.yml runs it on GitHub.
 """
 import json
 import os
@@ -18,7 +18,7 @@ from models.quantiles import probability_above
 
 OUTPUT = Path(__file__).resolve().parent.parent / "frontend" / "public" / "saved"
 NOTE = (
-    "this website runs without a server, so it shows the closing prices of its last daily update. "
+    "this website runs without a server, so it shows a saved copy of real closing prices. "
     "The full app loads live prices."
 )
 

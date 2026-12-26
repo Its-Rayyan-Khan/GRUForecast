@@ -1,10 +1,7 @@
 name: Update forecasts
 
-# Every trading day after the US market closes: fetch new prices, rerun the model and
-# commit the result. The push makes Vercel publish the website again.
+# Started by hand: fetch new prices, rerun the model and commit the result. The push makes Vercel publish the website again.
 on:
-  schedule:
-    - cron: "17 22 * * 1-5" # UTC
   workflow_dispatch:
 
 permissions:
