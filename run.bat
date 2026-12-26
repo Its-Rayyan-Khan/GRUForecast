@@ -3,7 +3,7 @@ setlocal
 cd /d "%~dp0backend"
 if not exist .venv\Scripts\python.exe (
   echo First start: installing the backend. This takes a few minutes...
-  python -m venv .venv || goto :error
+  python ..\setup_project.py || goto :error
 )
 .venv\Scripts\python.exe -m pip install -q -r requirements.txt || goto :error
 echo.

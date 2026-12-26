@@ -1,173 +1,147 @@
+<div align="center">
+
+<img src="frontend/public/favicon.svg" width="72" alt="">
+
 # Hybrid GRU-Attention
 
-[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/fyzanshaik/GRUForecast/blob/main/Stock_Predictor_Colab.ipynb)
+**Stock forecasts that show the risk, not just one number.**
 
-A full-stack web application for predicting stock prices using **GRU + Multi-Head Attention** neural networks with quantile regression for uncertainty estimation.
+A neural network that predicts a low, an expected and a high price for each of the next 30 trading days, with a website that explains every forecast.
 
-## Model Architecture
+[Quick start](#quick-start) · [How it works](#how-it-works) · [Results](#results) · [Setup guide](SETUP.md) · [Full project guide (PDF)](docs/Hybrid-GRU-Attention-Project-Guide.pdf)
 
-```mermaid
-flowchart LR
-    A[100 Days<br/>History] --> B[GRU<br/>64 units]
-    B --> C[Multi-Head<br/>Attention]
-    C --> D[GRU<br/>64 units]
-    D --> E[30-Day<br/>Forecast]
-    E --> F[Uncertainty<br/>Bands]
-```
+</div>
 
-**Key Features:**
-- **GRU + Attention**: Captures temporal patterns and focuses on relevant time steps
-- **Quantile Outputs**: Predicts 10th, 50th, and 90th percentiles for uncertainty estimation
-- **Per-Ticker Normalization**: Handles stocks with vastly different price ranges
-- **30-Day Horizon**: Forecasts up to 30 days ahead with confidence bands
+![Forecast page: NVIDIA's last three months, today's price, and the three forecast paths](docs/images/forecast.png)
 
-> See [ARCHITECTURE.md](ARCHITECTURE.md) for detailed model documentation with diagrams and examples.
+## What it does
 
-## Try it Now
+| Page | What you see |
+|---|---|
+| **Forecast** | Three months of history, then the price if it falls, as expected, and if it rises, in dollars and percent. Below: the odds, the reasons and the track record |
+| **Stocks** | NVIDIA, Meta, Google, Amazon, Intel, AMD and Tesla side by side, or any seven stocks |
+| **Models** | The same forecast by five different models |
+| **How it works** | The whole calculation with the network's real numbers |
+| **Why hybrid** | Where the model beats the others, and where it does not |
 
-Run the complete training and prediction pipeline in Google Colab (no setup required):
-
-[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/fyzanshaik/GRUForecast/blob/main/Stock_Predictor_Colab.ipynb)
-
-The notebook includes:
-- Data collection from 50 S&P 500 stocks
-- Interactive visualizations
-- Model training with GPU acceleration
-- Multi-stock predictions with confidence bands
-
-## Features
-
-- **Forecast:** a clear call for each stock (likely to rise, likely to fall, or no clear direction), the chance of each, and dotted green and red paths with the possible gain and loss in percent
-- **Stocks:** NVIDIA, Meta, Google, Amazon, Intel, AMD and Tesla side by side, or any seven tickers
-- **Models:** the hybrid model against Vanilla GRU, Stacked LSTM, KNN and ARIMA, on one chart and in a shared test
-- **How it works:** the full calculation with the network's real numbers, from price to percentage
-- **Why hybrid:** where the hybrid model beats the others, stock by stock, and where it does not
-- Live prices from Twelve Data, or bundled price histories when no key is set
-- Dark and light themes, CSV export
-
-## Tech stack
-
-- **Frontend:** React 18, TypeScript, Tailwind CSS, Recharts, Axios
-- **Backend:** FastAPI, TensorFlow/Keras, statsmodels, Pandas, NumPy
-- **Data:** Twelve Data API
+It uses live prices with a free data key, and saved prices of 81 stocks without one. It works on phones and computers, in a dark and a light theme.
 
 ## Quick start
 
-You need Python 3.10 or newer.
+You need [Python](https://www.python.org/downloads/) 3.10 or newer.
+
+```bash
+git clone https://github.com/Its-Rayyan-Khan/GRUForecast.git
+```
 
 - **Windows:** double-click `run.bat`
 - **macOS or Linux:** run `./run.sh`
 
-Then open http://localhost:8000. The first start installs the dependencies, which takes a few minutes. The built interface is included, so Node.js is only needed to change it.
+Then open **http://localhost:8000**. The first start installs everything, which takes a few minutes, and asks for an optional [Twelve Data](https://twelvedata.com) key for live prices.
 
-### Live prices
+Problems, manual installation, deployment and retraining: see **[SETUP.md](SETUP.md)**.
 
-Get a free key from [twelvedata.com](https://twelvedata.com), copy `backend/.env.example` to `backend/.env`, and set `TWELVE_API_SECRET_KEY`. Without a key, the app runs in offline mode on saved price histories and says so on screen.
+## How it works
 
-With live data, these formats work if your Twelve Data plan covers the exchange:
-
-- US stocks: `AAPL`, `BRK.B`
-- Indian stocks: `TCS.NS`, `RELIANCE.BO`
-- Crypto: `BTC-USD`
-
-## Development
-
-```bash
-cd backend
-python -m venv .venv
-source .venv/bin/activate   # Windows: .venv\Scripts\activate
-pip install -r requirements-dev.txt
-python main.py              # http://localhost:8000
-python -m pytest
+```mermaid
+flowchart LR
+    A["Last 100<br/>closing prices"] --> B["Scale<br/>to 0–1"]
+    B --> C["GRU<br/>64 cells"]
+    C --> D["Attention<br/>4 heads"]
+    C -- residual link --> E
+    D --> E["Add and<br/>normalise"]
+    E --> F["GRU<br/>64 cells"]
+    F --> G["30 days ×<br/>Q10, Q50, Q90"]
+    G --> H["Calibrate<br/>the range"]
 ```
 
-```bash
-cd frontend
-npm install
-npm run dev                 # http://localhost:3000, uses the backend on port 8000
-npm run build               # updates frontend/dist, which the backend serves
-```
+1. **Memory.** A GRU layer reads the 100 past prices in order and decides each day what to keep and what to forget.
+2. **Attention.** Four attention heads compare every day with every other day, so an old event can still count.
+3. **A range.** The last layer predicts three quantiles for all 30 days in one step. It is trained with the pinball loss:
 
-## API
+$$L_\tau(y,\hat y)=\max\big(\tau\,(y-\hat y),\ (\tau-1)(y-\hat y)\big),\qquad \tau\in\{0.1,\ 0.5,\ 0.9\}$$
 
-| Endpoint | Purpose |
-|---|---|
-| `POST /api/predict` | Forecast for one ticker: `{"ticker": "AAPL", "days_ahead": 14}` |
-| `GET /api/predict?ticker=AAPL&days_ahead=14` | The same, for a browser |
-| `POST /api/compare` | Up to seven tickers: `{"tickers": ["NVDA", "TSLA"], "days_ahead": 30}` |
-| `GET /api/model-info` | Layers and parameter counts |
-| `GET /api/explain?ticker=AAPL` | Every intermediate number of the forecast |
-| `GET /api/models?ticker=AAPL` | 30-day forecasts of all five models |
-| `GET /api/model-stats` | Published results and the shared model test |
-| `GET /api/reasons?ticker=NVDA` | What one forecast rests on: place in the range, months that shaped it, recent moves |
-| `GET /api/tickers` | Featured and offline tickers, and whether live data is on |
-| `GET /health` | Health check |
+4. **Calibration.** The outer prices are widened with conformal calibration, so that the 80% range is right about 80% of the time.
 
-Interactive documentation is at http://localhost:8000/docs. The main fields of a forecast:
-
-```json
-{
-  "ticker": "NVDA",
-  "data_source": "snapshot",
-  "current_price": 141.83,
-  "days_ahead": 30,
-  "quantiles": { "q10": [140.89, "…"], "q50": [147.39, "…"], "q90": [154.92, "…"] },
-  "outlook": { "direction": "up", "chance_up_percent": 67.6 },
-  "risk": { "end_change_percent": 7.8, "value_at_risk_percent": 14.1, "upside_percent": 40.6 }
-}
-```
-
-`outlook` and `risk` refer to the last forecast day.
+The network has 60,442 weights, about a third of the LSTM it is compared with. The [project guide](docs/Hybrid-GRU-Attention-Project-Guide.pdf) explains every step with equations, diagrams and a worked example.
 
 ## Results
 
-All models were tested the same way on 3,645 forecasts for 81 stocks, from May to December 2026. No model had seen these dates in training.
+All models made the same 3,645 forecasts for 81 stocks, from May to December 2026. None had seen these dates in training. MAPE is the average miss in percent.
 
-| Model | Average error (MAPE) | MAPE, 7 main stocks | Direction right after 30 days |
-|---|---|---|---|
-| **Hybrid GRU-Attention** | 6.18% | **9.08%** | 55.7% |
-| Vanilla GRU | 6.18% | 10.05% | 54.8% |
-| Stacked LSTM | 6.25% | 9.64% | 56.7% |
-| KNN | 6.20% | 10.00% | 54.8% |
-| ARIMA | 6.03% | 9.56% | 51.1% |
-| No change (repeats the last price) | 5.99% | 9.51% | – |
+| Model | MAPE, 7 main stocks | MAPE, all 81 stocks | Direction right after 30 days | Weights |
+|---|---:|---:|---:|---:|
+| **Hybrid GRU-Attention** | **9.08%** | 6.18% | 55.7% | **60,442** |
+| Vanilla GRU | 10.05% | 6.18% | 54.8% | 96,384 |
+| Stacked LSTM | 9.64% | 6.25% | **56.7%** | 178,761 |
+| KNN | 10.00% | 6.20% | 54.8% | – |
+| ARIMA | 9.56% | 6.03% | 51.1% | – |
+| No change (repeats the last price) | 9.51% | **5.99%** | – | – |
 
-- The hybrid model is the most accurate across the seven main stocks, and the closest on five of them. Over all 81 stocks, no model beats repeating the last price.
-- 54.6% of the stocks rose, so always saying "rise" would be right 54.6% of the time. The direction calls are only slightly better than that.
-- The hybrid model is the only one that gives a range. Its 80% range held the real price 84.3% of the time (60.7% before calibration).
+- **Where it wins:** the lowest average error on the seven main stocks, and the closest on five of them. Its lead grows with time: after 30 days it misses by 13.2%, the next best model by 14.6%.
+- **What only it offers:** a range. The 80% range held the real price 84.3% of the time.
+- **Where it does not win:** over all 81 stocks, no model beats repeating the last price. Always saying "rise" would be right 54.6% of the time, so the direction calls add little.
 
-The project report gives a MAPE of 4.57% for the hybrid model. Its validation uses randomly chosen, overlapping windows, scaled with later prices as well, so it is an easier test. Details are in [backend/ML_MODEL.md](backend/ML_MODEL.md).
+![Why hybrid page: how much smaller the hybrid model's error is than each other model's](docs/images/why-hybrid.png)
+
+The gaps are small and one test period cannot settle the order. The project report of April 2026 gives a MAPE of 4.57%, from an easier validation. The guide explains the difference in chapter 10.
+
+## Built with
+
+| Part | Technology |
+|---|---|
+| Model | TensorFlow, Keras 3, statsmodels, NumPy, pandas |
+| Server | FastAPI, Uvicorn |
+| Website | React 18, TypeScript, Vite, Tailwind CSS, Recharts |
+| Prices | Twelve Data |
 
 ## Project structure
 
 ```
 backend/
-  main.py               API, and host of the built frontend
-  routes/               Forecast and model endpoints
-  models/               Networks, baselines, trained weights, inference
-  data_providers/       Twelve Data, offline snapshots, caching
-  fetch_data.py         Downloads the price histories
-  train_model.py        Trains the hybrid model, LSTM and GRU
-  evaluate_model.py     Tests all models and calibrates the interval
-  tests/
-frontend/src/           React and TypeScript interface
-Stock_Predictor_Colab.ipynb
+  main.py               Starts the server and hosts the website
+  routes/               API endpoints
+  models/               Networks, trained weights, forecasting, test results
+  data_providers/       Live prices, saved prices, caching
+  data_cache/           Saved prices of 81 stocks
+  train_model.py        Trains the networks
+  evaluate_model.py     Tests all models and calibrates the range
+  tests/                28 automated tests
+frontend/
+  src/                  Website source
+  dist/                 Built website, served by the backend
+docs/                   Project guide (PDF) and images
+setup_project.py        Installs and checks everything
+run.bat, run.sh         Start the app
+Stock_Predictor_Colab.ipynb   The original training notebook
 ```
 
-More: [architecture](ARCHITECTURE.md), [training and evaluation](backend/ML_MODEL.md), [deployment](DEPLOYMENT_GUIDE.md).
+## API
 
-## Limitations
+| Request | Returns |
+|---|---|
+| `POST /api/predict` | Forecast for one stock: `{"ticker": "NVDA", "days_ahead": 30}` |
+| `POST /api/compare` | Up to seven stocks: `{"tickers": ["NVDA", "TSLA"], "days_ahead": 30}` |
+| `GET /api/models?ticker=NVDA` | The 30-day path of all five models |
+| `GET /api/reasons?ticker=NVDA` | What a forecast rests on |
+| `GET /api/explain?ticker=NVDA` | Every intermediate number of the calculation |
+| `GET /api/model-info`, `/api/model-stats` | Layers and weights; test results |
+| `GET /api/tickers` | Available stocks |
+| `GET /health` | Whether the server is running |
 
-- For education only, not financial advice.
+The running app documents its API at http://localhost:8000/docs.
+
+## Limits
+
+- **For education only. This is not financial advice.**
+- The model sees closing prices only: no news, earnings or trading volume.
+- It expects prices to return towards the middle of their range, and can be wrong for long in a strong trend.
 - Forecast dates skip weekends but not market holidays.
-- The model sees daily closing prices only: no news, fundamentals or volume.
 
-## License
+## Credits
 
-MIT
+Made by **Rayyan Khan**, based on the group mini-project "Hybrid GRU-Attention Architecture with Quantile Regression for Probabilistic Stock Price Forecasting" (April 2026).
 
-## Contributing
+Company logos come from [Simple Icons](https://simpleicons.org) and [SVG Logos](https://github.com/gilbarbara/logos) and are trademarks of their owners.
 
-Contributions are welcome! Please feel free to submit a Pull Request.
-
-Company logos come from the [Simple Icons](https://simpleicons.org) and [SVG Logos](https://github.com/gilbarbara/logos) collections and are trademarks of their owners.
+License: MIT
