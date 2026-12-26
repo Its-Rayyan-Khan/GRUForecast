@@ -3,9 +3,10 @@ import { Moon, Sun } from 'lucide-react'
 
 import { CompareView } from '@/components/CompareView'
 import { ForecastView } from '@/components/ForecastView'
-import { ModelView } from '@/components/ModelView'
+import { HowView } from '@/components/HowView'
+import { ModelsView } from '@/components/ModelsView'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { getTickers, type Tickers } from '@/lib/api'
+import { getModel, getTickers, type ModelInfo, type ModelStats, type Tickers } from '@/lib/api'
 import { cn } from '@/lib/utils'
 
 type Theme = 'dark' | 'light'
@@ -13,37 +14,47 @@ type Theme = 'dark' | 'light'
 function App() {
   const [theme, setTheme] = useState<Theme>(document.documentElement.dataset.theme === 'light' ? 'light' : 'dark')
   const [tickers, setTickers] = useState<Tickers | null>(null)
+  const [model, setModel] = useState<{ info: ModelInfo; stats: ModelStats } | null>(null)
+  const [symbol, setSymbol] = useState('NVDA')
 
   useEffect(() => {
-    // If this fails, the forecast view reports that the server is unreachable.
+    // If these fail, the forecast view reports that the server is unreachable.
     getTickers().then(setTickers, () => {})
+    getModel().then(setModel, () => {})
   }, [])
 
   const toggleTheme = () => {
     const next = theme === 'dark' ? 'light' : 'dark'
     document.documentElement.dataset.theme = next
-    localStorage.setItem('theme', next)
+    try {
+      localStorage.setItem('theme', next)
+    } catch {
+      // Private windows may refuse storage; the theme then lasts for this visit.
+    }
     setTheme(next)
   }
+
+  const shared = { tickers, stats: model?.stats ?? null, symbol, onPick: setSymbol }
 
   return (
     <Tabs defaultValue="forecast" className="flex min-h-screen flex-col">
       <header className="border-b bg-surface">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-8 px-4 sm:px-6">
           <div className="flex items-center gap-2.5 py-3">
-            <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" className="size-7" />
-            <span className="font-semibold tracking-tight">GRUForecast</span>
+            <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" className="size-8" />
+            <span className="text-lg font-semibold tracking-tight">Hybrid GRU-Attention</span>
           </div>
-          <TabsList className="order-last w-full sm:order-none sm:w-auto sm:self-end">
+          <TabsList className="order-last w-full max-md:overflow-x-auto md:order-none md:w-auto md:self-end">
             <TabsTrigger value="forecast">Forecast</TabsTrigger>
-            <TabsTrigger value="compare">Compare</TabsTrigger>
-            <TabsTrigger value="model">Model</TabsTrigger>
+            <TabsTrigger value="stocks">Stocks</TabsTrigger>
+            <TabsTrigger value="models">Models</TabsTrigger>
+            <TabsTrigger value="how">How it works</TabsTrigger>
           </TabsList>
           <div className="ml-auto flex items-center gap-3">
             {tickers && (
-              <span className="flex items-center gap-2 text-sm text-muted">
+              <span className="flex items-center gap-2 text-sm text-muted max-sm:sr-only">
                 <span className={cn('size-2 rounded-full', tickers.live ? 'bg-up' : 'bg-muted')} aria-hidden />
-                {tickers.live ? 'Live prices' : 'Offline data'}
+                {tickers.live ? 'Live prices' : 'Saved prices'}
               </span>
             )}
             <button
@@ -59,18 +70,23 @@ function App() {
       </header>
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6">
         <TabsContent value="forecast" forceMount className="data-[state=inactive]:hidden">
-          <ForecastView tickers={tickers} />
+          <ForecastView {...shared} />
         </TabsContent>
-        <TabsContent value="compare" forceMount className="data-[state=inactive]:hidden">
+        <TabsContent value="stocks">
           <CompareView tickers={tickers} />
         </TabsContent>
-        <TabsContent value="model">
-          <ModelView tickers={tickers} />
+        <TabsContent value="models">
+          <ModelsView {...shared} />
+        </TabsContent>
+        <TabsContent value="how">
+          <HowView {...shared} info={model?.info ?? null} />
         </TabsContent>
       </main>
-      <footer className="mx-auto w-full max-w-7xl px-4 pb-8 text-sm text-muted sm:px-6">
-        For education only, not financial advice. Forecasts use past prices alone and cannot foresee
-        news or market shocks.
+      <footer className="border-t">
+        <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-x-8 gap-y-2 px-4 py-5 text-sm sm:px-6">
+          <p className="font-medium">Made by Rayyan Khan</p>
+          <p className="text-muted">For education only, not financial advice.</p>
+        </div>
       </footer>
     </Tabs>
   )

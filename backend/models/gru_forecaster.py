@@ -1,5 +1,5 @@
 """
-GRUForecast inference: hybrid GRU + Multi-Head Attention with quantile regression.
+Inference: hybrid GRU + Multi-Head Attention with quantile regression.
 
 One forward pass maps the last 100 closes to the Q10, Q50 and Q90 prices of each of
 the next 30 trading days (report eq. 4.13).
@@ -19,11 +19,13 @@ import pandas as pd
 from tensorflow import keras
 
 from data_providers.base import InsufficientDataError, PriceSeries
-from models.quantiles import Q10, Q50, Q90, QUANTILES
+from models.networks import compiled
+from models.quantiles import Q10, Q50, Q90, QUANTILES, probability_above
 
 logger = logging.getLogger(__name__)
 
 HISTORY_DAYS = 100
+CLEAR_CALL = 0.05  # closer than this to 50:50, the outlook is "unclear"
 
 
 class StockDataProvider(Protocol):
@@ -55,6 +57,13 @@ class GRUForecaster:
         self.horizon = int(self.model.output_shape[1])
         self.lookback = lookback
         self.data_provider = data_provider
+        grus = [x for x in self.model.layers if isinstance(x, keras.layers.GRU)]
+        self._attention = next(
+            x for x in self.model.layers if isinstance(x, keras.layers.MultiHeadAttention)
+        )
+        self._gru = grus[0]
+        self._memories = keras.Model(self.model.input, [gru.output for gru in grus])
+        self._predict = compiled(self.model)
         self._lock = threading.Lock()
         self.widening = self._load_calibration(model_path, calibration_path)
         self.predict_quantiles(np.zeros((1, self.sequence_length)))  # warm up
@@ -76,7 +85,7 @@ class GRUForecaster:
         """(batch, sequence_length) scaled closes -> (batch, horizon, 3) raw quantiles."""
         batch = np.asarray(scaled, dtype=np.float32)[..., None]
         with self._lock:
-            output = np.asarray(self.model(batch, training=False), dtype=float)
+            output = self._predict(batch).numpy().astype(float)
         return np.sort(output, axis=-1)  # quantiles may never cross
 
     def _load_inputs(self, ticker: str) -> tuple[PriceSeries, np.ndarray, np.ndarray, float, float]:
@@ -92,15 +101,44 @@ class GRUForecaster:
         low, span = min_max(closes)
         return series, closes, (closes[-self.sequence_length :] - low) / span, low, span
 
+    def _gates(self, scaled: np.ndarray, states: np.ndarray, cell: int) -> dict:
+        """One cell's gates for every day, from the GRU equations and the trained weights."""
+        kernel, recurrent, bias = (np.asarray(w) for w in self._gru.cell.get_weights())
+        units = states.shape[1]
+        before = np.vstack([np.zeros(units), states[:-1]])
+
+        def part(index: int) -> tuple[np.ndarray, np.ndarray]:
+            column = index * units + cell
+            return (
+                scaled * kernel[0, column] + bias[0, column],
+                before @ recurrent[:, column] + bias[1, column],
+            )
+
+        update, reset = (1 / (1 + np.exp(-sum(part(i)))) for i in (0, 1))
+        from_price, from_memory = part(2)
+        candidate = np.tanh(from_price + reset * from_memory)
+        series = {
+            "update": update,
+            "reset": reset,
+            "candidate": candidate,
+            "before": before[:, cell],
+            "state": states[:, cell],
+        }
+        return {"cell": cell + 1} | {k: v.round(4).tolist() for k, v in series.items()}
+
     def explain(self, ticker: str) -> dict:
-        """What the first GRU and the attention heads compute for the current input."""
-        series, closes, scaled, _, _ = self._load_inputs(ticker)
-        layers = keras.layers
-        gru = next(x for x in self.model.layers if isinstance(x, layers.GRU))
-        attention = next(x for x in self.model.layers if isinstance(x, layers.MultiHeadAttention))
+        """Every intermediate number between the closing prices and the forecast."""
+        series, closes, scaled, low, span = self._load_inputs(ticker)
         with self._lock:
-            states = gru(scaled.astype(np.float32)[None, :, None])
-            _, scores = attention(states, states, return_attention_scores=True)
+            memory, summary = self._memories(scaled.astype(np.float32)[None, :, None])
+            _, scores = self._attention(memory, memory, return_attention_scores=True)
+        states, summary = np.asarray(memory, dtype=float)[0], np.asarray(summary, dtype=float)[0]
+
+        raw = self.predict_quantiles(scaled[None])[0]
+        weights, biases = (np.asarray(w, dtype=float) for w in self.model.layers[-2].get_weights())
+        # The dense output that became the median of the last day.
+        outputs = (summary @ weights + biases)[-len(QUANTILES) :]
+        column = len(biases) - len(QUANTILES) + int(np.argsort(outputs)[Q50])
         dates = series.dates
         return {
             "ticker": series.ticker,
@@ -109,20 +147,50 @@ class GRUForecaster:
             "dates": None
             if dates is None
             else [d.strftime("%Y-%m-%d") for d in dates[-self.sequence_length :]],
+            "scaling": {"low": low, "high": low + span, "days": len(closes)},
+            "scaled": scaled.round(5).tolist(),
             # (units, days)
-            "gru_states": np.asarray(states)[0].T.astype(float).round(4).tolist(),
+            "gru_states": states.T.round(3).tolist(),
+            "gates": self._gates(scaled, states, int(np.abs(states[-1]).argmax())),
             # (heads, days): the share of attention each day receives, summing to 1 per head
             "attention": np.asarray(scores)[0].mean(axis=1).astype(float).round(6).tolist(),
+            "dense": {
+                "contributions": (summary * weights[:, column]).round(5).tolist(),
+                "bias": round(float(biases[column]), 5),
+            },
+            # (days, 3) scaled quantiles, before and after calibration
+            "raw": raw.round(5).tolist(),
+            "calibrated": self._widen(raw).round(5).tolist(),
         }
+
+    def compare_models(self, ticker: str, baselines: dict) -> dict:
+        """The expected price path of every model for the same input."""
+        series, closes, scaled, low, span = self._load_inputs(ticker)
+        paths = {"hybrid": self.predict_quantiles(scaled[None])[0, :, Q50]}
+        paths |= {name: model(scaled[None])[0] for name, model in baselines.items()}
+        return {
+            "ticker": series.ticker,
+            "currency": series.currency,
+            "current_price": float(closes[-1]),
+            "recent_prices": closes[-HISTORY_DAYS:].tolist(),
+            "paths": {
+                name: np.maximum(path * span + low, 0.01).round(4).tolist()
+                for name, path in paths.items()
+            },
+        }
+
+    def _widen(self, quantiles: np.ndarray) -> np.ndarray:
+        result = quantiles.copy()
+        result[:, Q10] -= self.widening[:, 0]
+        result[:, Q90] += self.widening[:, 1]
+        return result
 
     def forecast(self, ticker: str, days_ahead: int) -> dict:
         if not 1 <= days_ahead <= self.horizon:
             raise ValueError(f"days_ahead must be between 1 and {self.horizon}")
 
         series, closes, scaled, low, span = self._load_inputs(ticker)
-        quantiles = self.predict_quantiles(scaled[None])[0]
-        quantiles[:, Q10] -= self.widening[:, 0]
-        quantiles[:, Q90] += self.widening[:, 1]
+        quantiles = self._widen(self.predict_quantiles(scaled[None])[0])
         prices = np.maximum(quantiles * span + low, 0.01)[:days_ahead]
         if not np.isfinite(prices).all():
             raise RuntimeError("The model returned non-finite prices.")
@@ -137,6 +205,8 @@ class GRUForecaster:
             forecast_dates = [d.strftime("%Y-%m-%d") for d in future]
 
         end = prices[-1]
+        chance_up = round(float(probability_above(current, *end)) * 100, 1)
+        clear = abs(chance_up - 50) >= CLEAR_CALL * 100
         return {
             "ticker": series.ticker,
             "currency": series.currency,
@@ -156,6 +226,10 @@ class GRUForecaster:
             "forecast_dates": forecast_dates,
             "recent_prices": closes[-HISTORY_DAYS:].tolist(),
             "recent_dates": history_dates,
+            "outlook": {
+                "direction": ("up" if chance_up > 50 else "down") if clear else "unclear",
+                "chance_up_percent": chance_up,
+            },
             "risk": {
                 "end_price": float(end[Q50]),
                 "end_change_percent": float((end[Q50] / current - 1) * 100),
@@ -172,7 +246,7 @@ class GRUForecaster:
 
     def info(self) -> dict:
         return {
-            "name": "GRUForecast",
+            "name": "Hybrid GRU-Attention",
             "architecture": "Hybrid GRU + Multi-Head Attention with quantile regression",
             "parameters": int(self.model.count_params()),
             "sequence_length": self.sequence_length,

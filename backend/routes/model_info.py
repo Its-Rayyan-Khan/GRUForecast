@@ -4,9 +4,10 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
 
 from data_providers.market_data import MarketData
+from data_providers.ticker_universe import MAIN_TICKERS
 from models.gru_forecaster import GRUForecaster
 from routes.dependencies import get_forecaster, get_market_data
 
@@ -31,8 +32,18 @@ def explain(
     forecaster: Annotated[GRUForecaster, Depends(get_forecaster)],
     ticker: Annotated[str, Query(min_length=1, max_length=30)],
 ):
-    """GRU states and attention weights for one ticker's current input."""
+    """Every intermediate number of one ticker's forecast."""
     return forecaster.explain(ticker)
+
+
+@router.get("/models")
+def compare_models(
+    request: Request,
+    forecaster: Annotated[GRUForecaster, Depends(get_forecaster)],
+    ticker: Annotated[str, Query(min_length=1, max_length=30)],
+):
+    """30-day forecasts of the hybrid model and the four baselines for one ticker."""
+    return forecaster.compare_models(ticker, request.app.state.baselines)
 
 
 @router.get("/model-stats")
@@ -43,5 +54,5 @@ def get_model_stats():
 
 @router.get("/tickers")
 def get_tickers(market: Annotated[MarketData, Depends(get_market_data)]):
-    """Tickers that work offline, and whether live data is configured."""
-    return {"live": market.live is not None, "snapshots": market.snapshots.tickers}
+    """Featured tickers, tickers that work offline, and whether live data is configured."""
+    return {"live": market.live is not None, "snapshots": market.snapshots.tickers, "main": MAIN_TICKERS}

@@ -1,9 +1,12 @@
 """Quantile levels, Pinball Loss (report eq. 4.10 / 4.16) and evaluation metrics."""
+import math
+
 import numpy as np
 from tensorflow import keras
 
 QUANTILES = (0.1, 0.5, 0.9)
 Q10, Q50, Q90 = range(3)
+Z90 = 1.2815515655446004  # the 90th percentile of the standard normal distribution
 
 
 @keras.utils.register_keras_serializable()
@@ -34,3 +37,14 @@ def mape(y_true: np.ndarray, y_pred: np.ndarray) -> float:
 def picp(y_true: np.ndarray, lower: np.ndarray, upper: np.ndarray) -> float:
     """Prediction Interval Coverage Probability in percent (report eq. 4.17)."""
     return float(np.mean((y_true >= lower) & (y_true <= upper)) * 100)
+
+
+def probability_above(level, low, middle, high) -> np.ndarray:
+    """Chance of ending above `level`, from Q10, Q50 and Q90.
+
+    Joins two half-normal curves at the median, each matching its outer quantile.
+    """
+    level, low, middle, high = (np.asarray(v, dtype=float) for v in (level, low, middle, high))
+    side = np.where(level > middle, high - middle, middle - low) / Z90
+    z = (middle - level) / np.maximum(side, 1e-9)
+    return 0.5 * (1 + np.vectorize(math.erf)(z / math.sqrt(2)))

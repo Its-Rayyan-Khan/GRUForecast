@@ -1,6 +1,9 @@
-import type { ReactNode } from 'react'
+import { useId, useState, type FormEvent, type ReactNode } from 'react'
 import { ArrowDown, ArrowUp, CircleAlert, Minus } from 'lucide-react'
 
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import type { Tickers } from '@/lib/api'
 import { percent } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
@@ -118,16 +121,82 @@ export function DataTable({ caption, head, rows, highlight, className }: TablePr
   )
 }
 
-export function LegendKey({ kind, children }: { kind: 'ink' | 'series' | 'alt' | 'band'; children: ReactNode }) {
-  const mark = {
-    ink: 'h-0.5 bg-ink',
-    series: 'h-0.5 bg-series',
-    alt: 'h-0.5 bg-series-alt',
-    band: 'h-3 rounded-sm bg-series/25',
-  }[kind]
+type PickerProps = { tickers: Tickers | null; symbol: string; onPick: (symbol: string) => void }
+
+/** The featured stocks as buttons, and a field for any other ticker. */
+export function StockPicker({ tickers, symbol, onPick }: PickerProps) {
+  const [draft, setDraft] = useState('')
+  const listId = useId()
+  const submit = (event: FormEvent) => {
+    event.preventDefault()
+    if (draft.trim()) onPick(draft.trim().toUpperCase())
+    setDraft('')
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {tickers?.main.map((ticker) => (
+        <button
+          key={ticker}
+          type="button"
+          aria-pressed={ticker === symbol}
+          onClick={() => onPick(ticker)}
+          className={cn(
+            'h-10 rounded-lg px-3 text-sm font-medium transition-colors',
+            ticker === symbol ? 'bg-accent text-on-accent' : 'bg-raised text-muted hover:text-ink'
+          )}
+        >
+          {ticker}
+        </button>
+      ))}
+      <form onSubmit={submit} className="flex gap-2">
+        <Input
+          aria-label="Another ticker"
+          placeholder="Other ticker"
+          list={listId}
+          value={draft}
+          autoComplete="off"
+          spellCheck={false}
+          className="w-32 uppercase placeholder:normal-case"
+          onChange={(event) => setDraft(event.target.value)}
+        />
+        <datalist id={listId}>
+          {tickers?.snapshots.map((ticker) => <option key={ticker} value={ticker} />)}
+        </datalist>
+        <Button type="submit" variant="quiet">
+          Show
+        </Button>
+      </form>
+    </div>
+  )
+}
+
+/** The model’s own odds: green for a rise, red for a fall. */
+export function ChanceBar({ up }: { up: number }) {
+  return (
+    <div>
+      <p className="mb-1.5 text-sm text-muted">The model’s odds</p>
+      <div className="flex h-2.5 gap-0.5 overflow-hidden rounded-full" aria-hidden>
+        <span className="bg-up" style={{ width: `${up}%` }} />
+        <span className="flex-1 bg-down" />
+      </div>
+      <p className="mt-1.5 flex justify-between text-sm font-medium tabular-nums">
+        <span className="text-up">{Math.round(up)}% up</span>
+        <span className="text-down">{100 - Math.round(up)}% down</span>
+      </p>
+    </div>
+  )
+}
+
+type LegendProps = { color: string; dotted?: boolean; children: ReactNode }
+
+export function LegendKey({ color, dotted, children }: LegendProps) {
   return (
     <span className="inline-flex items-center gap-2">
-      <span className={cn('w-4', mark)} aria-hidden />
+      <span
+        className={cn('w-5 border-t-2', dotted && 'border-t-[3px] border-dotted')}
+        style={{ borderColor: color }}
+        aria-hidden
+      />
       {children}
     </span>
   )

@@ -1,4 +1,4 @@
-# GRUForecast - Model Architecture & Documentation
+# Hybrid GRU-Attention: Model Architecture & Documentation
 
 A complete guide to understanding how the stock price prediction model works.
 
@@ -18,7 +18,7 @@ A complete guide to understanding how the stock price prediction model works.
 
 ## Overview
 
-GRUForecast is a deep learning model that predicts stock prices up to 30 days ahead. It uses:
+Hybrid GRU-Attention is a deep learning model that predicts stock prices up to 30 days ahead. It uses:
 
 - **GRU (Gated Recurrent Unit)** layers to learn temporal patterns
 - **Multi-Head Attention** to focus on important time steps
@@ -504,7 +504,7 @@ The shaded area between q0.1 and q0.9 represents the **80% confidence interval**
 
 ```mermaid
 flowchart LR
-    subgraph "GRUForecast"
+    subgraph "Hybrid GRU-Attention"
         direction TB
         A[100 Days History] --> B[GRU + Attention]
         B --> C[30 Day Forecast]

@@ -1,4 +1,4 @@
-"""GRUForecast API: probabilistic stock price forecasts served with FastAPI."""
+"""Hybrid GRU-Attention API: probabilistic stock price forecasts served with FastAPI."""
 import logging
 import os
 from contextlib import asynccontextmanager
@@ -20,6 +20,7 @@ from data_providers.base import (
 from data_providers.local_csv import LocalDataProvider
 from data_providers.market_data import MarketData
 from data_providers.twelvedata import TwelveDataProvider
+from models.baselines import load_baselines
 from models.gru_forecaster import GRUForecaster
 from routes.model_info import router as model_info_router
 from routes.prediction import router as prediction_router
@@ -54,12 +55,13 @@ async def lifespan(app: FastAPI):
     app.state.forecaster = GRUForecaster(
         resolve_model_path(), market, BASE_DIR / "models" / "calibration.json", lookback
     )
+    app.state.baselines = load_baselines(BASE_DIR / "models")
     logger.info("Model ready. Market data: %s", "live" if market.live else "offline snapshots")
     yield
 
 
 app = FastAPI(
-    title="GRUForecast API",
+    title="Hybrid GRU-Attention API",
     description="Hybrid GRU-Attention model with quantile regression for stock price forecasting",
     version="2.0.0",
     lifespan=lifespan,
@@ -105,7 +107,7 @@ else:
 
     @app.get("/")
     def root():
-        return {"message": "GRUForecast API", "docs": "/docs"}
+        return {"message": "Hybrid GRU-Attention API", "docs": "/docs"}
 
 
 if __name__ == "__main__":

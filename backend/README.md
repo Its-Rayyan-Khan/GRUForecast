@@ -1,6 +1,6 @@
 # Backend
 
-FastAPI service for GRUForecast. Setup and endpoints are in the [main README](../README.md); training and evaluation are in [ML_MODEL.md](ML_MODEL.md).
+FastAPI service for Hybrid GRU-Attention. Setup and endpoints are in the [main README](../README.md); training and evaluation are in [ML_MODEL.md](ML_MODEL.md).
 
 ## Settings
 

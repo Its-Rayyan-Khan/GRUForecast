@@ -1,183 +1,279 @@
 {
-  "tickers": 37,
-  "forecasts": 4144,
-  "mae_usd": 9.72,
-  "mape_percent": 5.45,
-  "naive_mape_percent": 5.1,
-  "mae_normalized": 0.1195,
+  "period": [
+    "2026-05-05",
+    "2026-12-23"
+  ],
+  "tickers": 81,
+  "forecasts": 3645,
+  "models": [
+    {
+      "id": "hybrid",
+      "name": "Hybrid GRU-Attention",
+      "mae_normalized": 0.1263,
+      "mape": 6.18,
+      "main_mape": 9.08,
+      "direction_percent": 55.7,
+      "parameters": 60442,
+      "inference_ms": 11.5,
+      "horizons": [
+        2.05,
+        2.76,
+        3.11,
+        3.48,
+        3.93,
+        4.14,
+        4.4,
+        4.79,
+        4.96,
+        5.15,
+        5.48,
+        5.65,
+        5.83,
+        6.17,
+        6.28,
+        6.44,
+        6.79,
+        6.95,
+        7.09,
+        7.35,
+        7.49,
+        7.62,
+        7.84,
+        8.04,
+        8.18,
+        8.34,
+        8.51,
+        8.66,
+        8.89,
+        9.03
+      ]
+    },
+    {
+      "id": "gru",
+      "name": "Vanilla GRU",
+      "mae_normalized": 0.1212,
+      "mape": 6.18,
+      "main_mape": 10.05,
+      "direction_percent": 54.8,
+      "parameters": 96384,
+      "inference_ms": 10.9,
+      "horizons": [
+        1.7,
+        2.5,
+        2.83,
+        3.26,
+        3.74,
+        3.96,
+        4.23,
+        4.64,
+        4.82,
+        5.04,
+        5.4,
+        5.58,
+        5.76,
+        6.15,
+        6.24,
+        6.44,
+        6.81,
+        6.87,
+        7.1,
+        7.44,
+        7.54,
+        7.69,
+        8.03,
+        8.24,
+        8.4,
+        8.67,
+        8.79,
+        9.01,
+        9.25,
+        9.24
+      ]
+    },
+    {
+      "id": "lstm",
+      "name": "Stacked LSTM",
+      "mae_normalized": 0.1214,
+      "mape": 6.25,
+      "main_mape": 9.64,
+      "direction_percent": 56.7,
+      "parameters": 178761,
+      "inference_ms": 416.4,
+      "horizons": [
+        1.56,
+        2.4,
+        2.76,
+        3.23,
+        3.7,
+        3.97,
+        4.22,
+        4.66,
+        4.83,
+        5.06,
+        5.42,
+        5.59,
+        5.81,
+        6.17,
+        6.28,
+        6.48,
+        6.89,
+        7.02,
+        7.22,
+        7.56,
+        7.73,
+        7.87,
+        8.19,
+        8.4,
+        8.57,
+        8.83,
+        8.98,
+        9.12,
+        9.38,
+        9.51
+      ]
+    },
+    {
+      "id": "knn",
+      "name": "KNN",
+      "mae_normalized": 0.1223,
+      "mape": 6.2,
+      "main_mape": 10.0,
+      "direction_percent": 54.8,
+      "parameters": null,
+      "inference_ms": 0.5,
+      "horizons": [
+        1.58,
+        2.41,
+        2.76,
+        3.23,
+        3.73,
+        3.96,
+        4.23,
+        4.71,
+        4.87,
+        5.09,
+        5.47,
+        5.59,
+        5.79,
+        6.13,
+        6.25,
+        6.45,
+        6.87,
+        6.96,
+        7.11,
+        7.47,
+        7.62,
+        7.78,
+        8.09,
+        8.27,
+        8.45,
+        8.71,
+        8.82,
+        8.99,
+        9.26,
+        9.37
+      ]
+    },
+    {
+      "id": "arima",
+      "name": "ARIMA",
+      "mae_normalized": 0.1224,
+      "mape": 6.03,
+      "main_mape": 9.56,
+      "direction_percent": 51.1,
+      "parameters": null,
+      "inference_ms": 33.8,
+      "horizons": [
+        1.58,
+        2.38,
+        2.73,
+        3.2,
+        3.69,
+        3.9,
+        4.16,
+        4.63,
+        4.75,
+        4.97,
+        5.34,
+        5.47,
+        5.67,
+        6.03,
+        6.11,
+        6.3,
+        6.69,
+        6.78,
+        6.96,
+        7.27,
+        7.4,
+        7.53,
+        7.83,
+        7.99,
+        8.15,
+        8.38,
+        8.49,
+        8.63,
+        8.89,
+        8.97
+      ]
+    },
+    {
+      "id": "naive",
+      "name": "No change",
+      "mae_normalized": 0.1216,
+      "mape": 5.99,
+      "main_mape": 9.51,
+      "direction_percent": null,
+      "parameters": null,
+      "inference_ms": null,
+      "horizons": [
+        1.54,
+        2.37,
+        2.71,
+        3.19,
+        3.67,
+        3.87,
+        4.13,
+        4.6,
+        4.71,
+        4.93,
+        5.3,
+        5.43,
+        5.63,
+        5.99,
+        6.06,
+        6.25,
+        6.64,
+        6.74,
+        6.92,
+        7.23,
+        7.36,
+        7.49,
+        7.79,
+        7.95,
+        8.12,
+        8.34,
+        8.46,
+        8.6,
+        8.86,
+        8.94
+      ]
+    }
+  ],
   "pinball_loss": {
-    "q10": 0.031,
-    "q50": 0.0598,
-    "q90": 0.0305
+    "q10": 0.0305,
+    "q50": 0.0631,
+    "q90": 0.0314
   },
   "interval": {
     "target_percent": 80,
-    "raw_coverage_percent": 64.9,
-    "calibrated_coverage_percent": 84.0,
-    "test_forecasts": 1887
+    "raw_coverage_percent": 60.7,
+    "calibrated_coverage_percent": 84.3
   },
-  "seen_tickers": {
-    "count": 25,
-    "mae_usd": 9.26,
-    "mape_percent": 5.27,
-    "naive_mape_percent": 4.93
-  },
-  "unseen_tickers": {
-    "count": 12,
-    "mae_usd": 10.68,
-    "mape_percent": 5.83,
-    "naive_mape_percent": 5.44
-  },
-  "horizons": [
-    {
-      "day": 1,
-      "mape": 1.8,
-      "naive_mape": 1.29
-    },
-    {
-      "day": 2,
-      "mape": 2.31,
-      "naive_mape": 1.92
-    },
-    {
-      "day": 3,
-      "mape": 2.71,
-      "naive_mape": 2.36
-    },
-    {
-      "day": 4,
-      "mape": 3.05,
-      "naive_mape": 2.71
-    },
-    {
-      "day": 5,
-      "mape": 3.35,
-      "naive_mape": 3.04
-    },
-    {
-      "day": 6,
-      "mape": 3.63,
-      "naive_mape": 3.36
-    },
-    {
-      "day": 7,
-      "mape": 3.96,
-      "naive_mape": 3.65
-    },
-    {
-      "day": 8,
-      "mape": 4.16,
-      "naive_mape": 3.9
-    },
-    {
-      "day": 9,
-      "mape": 4.45,
-      "naive_mape": 4.16
-    },
-    {
-      "day": 10,
-      "mape": 4.66,
-      "naive_mape": 4.37
-    },
-    {
-      "day": 11,
-      "mape": 4.85,
-      "naive_mape": 4.58
-    },
-    {
-      "day": 12,
-      "mape": 5.09,
-      "naive_mape": 4.8
-    },
-    {
-      "day": 13,
-      "mape": 5.29,
-      "naive_mape": 4.98
-    },
-    {
-      "day": 14,
-      "mape": 5.45,
-      "naive_mape": 5.11
-    },
-    {
-      "day": 15,
-      "mape": 5.65,
-      "naive_mape": 5.35
-    },
-    {
-      "day": 16,
-      "mape": 5.84,
-      "naive_mape": 5.51
-    },
-    {
-      "day": 17,
-      "mape": 5.92,
-      "naive_mape": 5.58
-    },
-    {
-      "day": 18,
-      "mape": 6.15,
-      "naive_mape": 5.8
-    },
-    {
-      "day": 19,
-      "mape": 6.35,
-      "naive_mape": 6.0
-    },
-    {
-      "day": 20,
-      "mape": 6.41,
-      "naive_mape": 6.06
-    },
-    {
-      "day": 21,
-      "mape": 6.56,
-      "naive_mape": 6.24
-    },
-    {
-      "day": 22,
-      "mape": 6.83,
-      "naive_mape": 6.45
-    },
-    {
-      "day": 23,
-      "mape": 6.89,
-      "naive_mape": 6.51
-    },
-    {
-      "day": 24,
-      "mape": 7.02,
-      "naive_mape": 6.66
-    },
-    {
-      "day": 25,
-      "mape": 7.27,
-      "naive_mape": 6.84
-    },
-    {
-      "day": 26,
-      "mape": 7.24,
-      "naive_mape": 6.91
-    },
-    {
-      "day": 27,
-      "mape": 7.4,
-      "naive_mape": 7.02
-    },
-    {
-      "day": 28,
-      "mape": 7.65,
-      "naive_mape": 7.18
-    },
-    {
-      "day": 29,
-      "mape": 7.74,
-      "naive_mape": 7.25
-    },
-    {
-      "day": 30,
-      "mape": 7.88,
-      "naive_mape": 7.38
-    }
-  ]
+  "direction": {
+    "rose_percent": 54.6,
+    "called_rise_percent": 44.1,
+    "clear_calls": 2483,
+    "clear_correct_percent": 56.5,
+    "brier": 0.2508
+  }
 }

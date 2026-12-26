@@ -1,29 +1,41 @@
 """
-Backtest the deployed pipeline and calibrate its 80% prediction interval.
+Test the hybrid model and every baseline on the same unseen period.
 
-Every forecast origin uses only prices known on that day, exactly as the API does. The
-bands are widened with split conformal calibration (conformalized quantile regression):
-the correction is fitted on early origins and its coverage is measured on later ones,
-with a gap of one horizon so that the two never share a target day.
+Each forecast uses only prices known on its day, exactly as the API does. The bundled hybrid
+model was trained on prices up to 21 January 2026 and the baselines on prices before 2026, so
+every later date is new to all of them. The 80% band is widened with split conformal
+calibration fitted up to the end of April, and everything is measured from May on.
 
 Usage: python evaluate_model.py   (writes models/calibration.json and models/backtest.json)
 """
 from __future__ import annotations
 
+import argparse
 import json
+import time
+from concurrent.futures import ProcessPoolExecutor
+from multiprocessing import get_context
 from pathlib import Path
 
 import numpy as np
 
 from data_providers.local_csv import LocalDataProvider
-from models.gru_forecaster import GRUForecaster, file_digest, min_max
-from models.quantiles import Q10, Q50, Q90, QUANTILES, mape, picp, pinball
+from data_providers.ticker_universe import MAIN_TICKERS
+from models.baselines import load_baselines
+from models.dataset import HORIZON, LOOKBACK, between, build_windows
+from models.gru_forecaster import CLEAR_CALL, GRUForecaster, file_digest
+from models.quantiles import Q10, Q50, Q90, QUANTILES, mape, picp, pinball, probability_above
 
 BASE_DIR = Path(__file__).resolve().parent
-MODELS_DIR = BASE_DIR / "models"
-MODEL_PATH = MODELS_DIR / "gru_attention_model.keras"
-LOOKBACK = 365
-STRIDE = 3
+CALIBRATION_START, TEST_START = "2026-01-22", "2026-05-01"
+NAMES = {
+    "hybrid": "Hybrid GRU-Attention",
+    "gru": "Vanilla GRU",
+    "lstm": "Stacked LSTM",
+    "knn": "KNN",
+    "arima": "ARIMA",
+    "naive": "No change",
+}
 
 
 def fit_widening(actual: np.ndarray, forecast: np.ndarray) -> np.ndarray:
@@ -40,88 +52,107 @@ def widen(forecast: np.ndarray, widening: np.ndarray) -> np.ndarray:
     return result
 
 
+def in_batches(function, inputs: np.ndarray, size: int = 256) -> np.ndarray:
+    return np.concatenate([function(inputs[i : i + size]) for i in range(0, len(inputs), size)])
+
+
 def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--models", type=Path, default=BASE_DIR / "models")
+    parser.add_argument("--stride", type=int, default=3, help="test every n-th day")
+    args = parser.parse_args()
+
     provider = LocalDataProvider(BASE_DIR / "data_cache")
-    forecaster = GRUForecaster(MODEL_PATH, provider, lookback=LOOKBACK)
-    steps, horizon = forecaster.sequence_length, forecaster.horizon
+    model_path = args.models / "gru_attention_model.keras"
+    forecaster = GRUForecaster(model_path, provider, lookback=LOOKBACK)
+    baselines = load_baselines(args.models)
 
-    training = json.loads((MODELS_DIR / "training_metrics.json").read_text())
-    if "trained_tickers" in training:
-        not_trained = set(provider.tickers) - set(training["trained_tickers"])
-    else:  # metrics written by the original training run list only what was skipped
-        not_trained = set(provider.tickers) & set(training["skipped_tickers"])
+    windows = build_windows(provider, provider.tickers, args.stride)
+    fit = windows.select(between(windows, CALIBRATION_START, TEST_START))
+    test = windows.select(between(windows, TEST_START, None))
+    raw_fit = in_batches(forecaster.predict_quantiles, fit.inputs)
+    raw = in_batches(forecaster.predict_quantiles, test.inputs)
+    bands = widen(raw, fit_widening(fit.targets, raw_fit))
 
-    inputs, targets, lows, spans, last, origins, unseen = [], [], [], [], [], [], []
-    for ticker in provider.tickers:
-        closes = provider.fetch(ticker).closes
-        for origin in range(LOOKBACK, len(closes) - horizon + 1, STRIDE):
-            low, span = min_max(closes[origin - LOOKBACK : origin])
-            inputs.append((closes[origin - steps : origin] - low) / span)
-            targets.append(closes[origin : origin + horizon])
-            lows.append(low)
-            spans.append(span)
-            last.append(closes[origin - 1])
-            origins.append(origin)
-            unseen.append(ticker in not_trained)
+    actual, last = test.prices(test.targets), test.prices(test.inputs[:, [-1]])
+    rose = actual[:, -1] > last[:, 0]
+    main_rows = np.isin(test.ticker, MAIN_TICKERS)
 
-    prices = np.array(targets)
-    low, span, last = (np.array(v)[:, None] for v in (lows, spans, last))
-    origins, unseen = np.array(origins), np.array(unseen)
-    actual = (prices - low) / span
-    batches = np.array_split(np.array(inputs), max(len(inputs) // 512, 1))
-    raw = np.concatenate([forecaster.predict_quantiles(batch) for batch in batches])
+    scaled = {"hybrid": raw[..., Q50]}
+    with ProcessPoolExecutor(mp_context=get_context("spawn")) as pool:  # ARIMA is fitted anew for every forecast
+        arima = pool.map(baselines["arima"], np.array_split(test.inputs, 64))
+        for name in ("lstm", "gru", "knn"):
+            scaled[name] = in_batches(baselines[name], test.inputs)
+        scaled["arima"] = np.concatenate(list(arima))
+    scaled["naive"] = np.repeat(test.inputs[:, [-1]], HORIZON, axis=1)
 
-    middle = (origins.min() + origins.max()) // 2
-    fit, test = origins < middle - horizon // 2, origins >= middle + horizon // 2
-    bands = widen(raw, fit_widening(actual[fit], raw[fit]))
-    median = raw[..., Q50] * span + low
-    naive = np.broadcast_to(last, prices.shape)
+    models = []
+    for name, label in NAMES.items():
+        prices = test.prices(scaled[name])
+        run = forecaster.predict_quantiles if name == "hybrid" else baselines.get(name)
+        timings = []
+        for i in range(12 if run else 0):
+            started = time.perf_counter()
+            run(test.inputs[[i]])
+            timings.append((time.perf_counter() - started) * 1000)
+        network = forecaster.model if name == "hybrid" else getattr(run, "model", None)
+        models.append(
+            {
+                "id": name,
+                "name": label,
+                "mae_normalized": round(float(np.abs(test.targets - scaled[name]).mean()), 4),
+                "mape": round(mape(actual, prices), 2),
+                "main_mape": round(mape(actual[main_rows], prices[main_rows]), 2),
+                "direction_percent": None
+                if name == "naive"
+                else round(float(((prices[:, -1] > last[:, 0]) == rose).mean() * 100), 1),
+                "parameters": int(network.count_params()) if network else None,
+                "inference_ms": round(float(np.median(timings)), 1) if timings else None,
+                "horizons": [round(mape(actual[:, d], prices[:, d]), 2) for d in range(HORIZON)],
+            }
+        )
 
-    def coverage(forecast: np.ndarray, rows: np.ndarray) -> float:
-        return round(picp(actual[rows], forecast[rows][..., Q10], forecast[rows][..., Q90]), 1)
+    chance = probability_above(test.inputs[:, -1], *bands[:, -1].T)
+    leaning = np.abs(chance - 0.5) >= CLEAR_CALL
+    correct = (chance > 0.5) == rose
 
-    def errors(rows: np.ndarray) -> dict:
-        return {
-            "mae_usd": round(float(np.abs(prices - median)[rows].mean()), 2),
-            "mape_percent": round(mape(prices[rows], median[rows]), 2),
-            "naive_mape_percent": round(mape(prices[rows], naive[rows]), 2),
-        }
+    def coverage(forecast: np.ndarray) -> float:
+        return round(picp(test.targets, forecast[..., Q10], forecast[..., Q90]), 1)
 
-    everything = np.ones(len(prices), dtype=bool)
     report = {
-        "tickers": len(provider.tickers),
-        "forecasts": len(prices),
-        **errors(everything),
-        "mae_normalized": round(float(np.abs(actual - raw[..., Q50]).mean()), 4),
+        "period": [str(test.start.min())[:10], str(test.end.max())[:10]],
+        "tickers": len(np.unique(test.ticker)),
+        "forecasts": len(test.inputs),
+        "models": models,
         "pinball_loss": {
-            f"q{round(q * 100)}": round(pinball(actual, raw[..., i], q), 4)
+            f"q{round(q * 100)}": round(pinball(test.targets, bands[..., i], q), 4)
             for i, q in enumerate(QUANTILES)
         },
         "interval": {
             "target_percent": 80,
-            "raw_coverage_percent": coverage(raw, test),
-            "calibrated_coverage_percent": coverage(bands, test),
-            "test_forecasts": int(test.sum()),
+            "raw_coverage_percent": coverage(raw),
+            "calibrated_coverage_percent": coverage(bands),
         },
-        "seen_tickers": {"count": len(provider.tickers) - len(not_trained), **errors(~unseen)},
-        "unseen_tickers": {"count": len(not_trained), **(errors(unseen) if unseen.any() else {})},
-        "horizons": [
-            {
-                "day": day + 1,
-                "mape": round(mape(prices[:, day], median[:, day]), 2),
-                "naive_mape": round(mape(prices[:, day], naive[:, day]), 2),
-            }
-            for day in range(horizon)
-        ],
+        "direction": {
+            "rose_percent": round(float(rose.mean() * 100), 1),
+            "called_rise_percent": round(float((chance > 0.5).mean() * 100), 1),
+            "clear_calls": int(leaning.sum()),
+            "clear_correct_percent": round(float(correct[leaning].mean() * 100), 1)
+            if leaning.any()
+            else None,
+            "brier": round(float(np.square(chance - rose).mean()), 4),
+        },
     }
-    (MODELS_DIR / "backtest.json").write_text(json.dumps(report, indent=2) + "\n")
+    (args.models / "backtest.json").write_text(json.dumps(report, indent=2) + "\n")
 
-    # The coverage above is out of sample; the shipped correction then uses every origin.
-    widening = fit_widening(actual, raw)
-    (MODELS_DIR / "calibration.json").write_text(
+    # The coverage above is out of sample; the shipped correction then uses both periods.
+    widening = fit_widening(
+        np.concatenate([fit.targets, test.targets]), np.concatenate([raw_fit, raw])
+    )
+    (args.models / "calibration.json").write_text(
         json.dumps(
             {
-                "model_sha256": file_digest(MODEL_PATH),
+                "model_sha256": file_digest(model_path),
                 "lookback": LOOKBACK,
                 "lower": widening[:, 0].round(5).tolist(),
                 "upper": widening[:, 1].round(5).tolist(),
@@ -130,7 +161,9 @@ def main() -> None:
         )
         + "\n"
     )
-    print(json.dumps({k: v for k, v in report.items() if k != "horizons"}, indent=2))
+    for row in models:
+        print({k: v for k, v in row.items() if k != "horizons"})
+    print(json.dumps({k: v for k, v in report.items() if k != "models"}, indent=2))
 
 
 if __name__ == "__main__":

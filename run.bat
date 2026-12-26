@@ -7,7 +7,7 @@ if not exist .venv\Scripts\python.exe (
 )
 .venv\Scripts\python.exe -m pip install -q -r requirements.txt || goto :error
 echo.
-echo GRUForecast is starting on http://localhost:8000
+echo Hybrid GRU-Attention is starting on http://localhost:8000
 start "" /b cmd /c "timeout /t 12 /nobreak >nul & start http://localhost:8000"
 .venv\Scripts\python.exe main.py
 pause

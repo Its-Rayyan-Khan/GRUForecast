@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Plus, X } from 'lucide-react'
 
 import { FanChart } from '@/components/FanChart'
@@ -9,19 +9,33 @@ import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { compare, errorMessage, type Comparison, type Prediction, type Tickers } from '@/lib/api'
 import { money, percent } from '@/lib/format'
+import { OUTLOOK } from '@/lib/outlook'
 
-const MAX = 6
-const LIVE_SET = ['AAPL', 'MSFT', 'GOOGL', 'AMZN', 'NVDA', 'META']
-const OFFLINE_SET = ['AAPL', 'ADBE', 'ABNB', 'DIS', 'BLK', 'C']
+const MAX = 7
 
 export function CompareView({ tickers }: { tickers: Tickers | null }) {
   const [edited, setEdited] = useState<string[] | null>(null)
-  const selected = edited ?? (tickers?.live ? LIVE_SET : OFFLINE_SET)
+  const selected = edited ?? tickers?.main ?? []
   const [draft, setDraft] = useState('')
   const [days, setDays] = useState(30)
   const [data, setData] = useState<Comparison | null>(null)
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+
+  const main = tickers?.main
+  useEffect(() => {
+    if (!main) return
+    let current = true
+    compare(main, 30)
+      .then(
+        (result) => current && setData(result),
+        (err) => current && setError(errorMessage(err))
+      )
+      .finally(() => current && setLoading(false))
+    return () => {
+      current = false
+    }
+  }, [main])
 
   const add = (event: FormEvent) => {
     event.preventDefault()
@@ -98,11 +112,6 @@ export function CompareView({ tickers }: { tickers: Tickers | null }) {
       ))}
       {loading && !data && <Skeleton className="h-80" />}
       {data && data.results.length > 0 && <Results results={data.results} stale={loading} />}
-      {!data && !loading && !error && (
-        <p className="py-16 text-center text-sm text-muted">
-          Pick up to {MAX} tickers and compare their expected change and risk side by side.
-        </p>
-      )}
     </div>
   )
 }
@@ -113,23 +122,27 @@ function Results({ results, stale }: { results: Prediction[]; stale: boolean }) 
   return (
     <div className={stale ? 'space-y-5 opacity-50' : 'space-y-5'} aria-busy={stale}>
       <Card
-        title={`Expected change after ${days === 1 ? '1 day' : `${days} days`}`}
-        note="The dot is the median forecast and the bar is the 80% interval, both relative to the last close."
+        title={`Which way each stock leans over ${days === 1 ? 'the next day' : `${days} days`}`}
+        note="Green is the possible rise, red the possible fall, and the dot is the expected change. Sorted by expected change."
       >
         <RangePlot results={sorted} />
       </Card>
       <Card title="Price paths">
         <div className="mb-4 flex flex-wrap gap-x-5 gap-y-1 text-sm text-muted">
-          <LegendKey kind="ink">Close</LegendKey>
-          <LegendKey kind="series">Median (Q50)</LegendKey>
-          <LegendKey kind="band">80% interval</LegendKey>
+          <LegendKey color="var(--ink)">Past price</LegendKey>
+          <LegendKey color="var(--up)" dotted>
+            If it rises
+          </LegendKey>
+          <LegendKey color="var(--down)" dotted>
+            If it falls
+          </LegendKey>
         </div>
-        <div className="grid gap-x-6 gap-y-8 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="grid grid-cols-1 gap-x-6 gap-y-8 sm:grid-cols-2 xl:grid-cols-3">
           {sorted.map((p) => (
             <figure key={p.ticker} className="min-w-0">
               <figcaption className="mb-2 flex items-baseline justify-between text-sm">
                 <span className="font-semibold">{p.ticker}</span>
-                <Change value={p.risk.end_change_percent} />
+                <Outlook p={p} />
               </figcaption>
               <FanChart prediction={p} historyDays={30} compact />
             </figure>
@@ -138,20 +151,32 @@ function Results({ results, stale }: { results: Prediction[]; stale: boolean }) 
       </Card>
       <Card title="Figures">
         <DataTable
-          caption="Forecast and risk per ticker"
-          head={['Ticker', 'Last close', 'Median', 'Q10', 'Q90', 'Change', 'VaR (90%)']}
-          rows={sorted.map((p) => [
-            p.ticker,
-            money(p.current_price, p.currency),
-            money(p.risk.end_price, p.currency),
-            money(p.quantiles.q10[days - 1], p.currency),
-            money(p.quantiles.q90[days - 1], p.currency),
-            <Change key="change" value={p.risk.end_change_percent} />,
-            `${p.risk.value_at_risk_percent.toFixed(1)}%`,
-          ])}
+          caption="Outlook per stock"
+          head={['Stock', 'Outlook', 'Last close', 'If it falls', 'Expected', 'If it rises', 'Model’s odds of a rise']}
+          rows={sorted.map((p) => {
+            const change = (value: number) => <Change value={(value / p.current_price - 1) * 100} />
+            return [
+              p.ticker,
+              <Outlook key="outlook" p={p} />,
+              money(p.current_price, p.currency),
+              change(p.quantiles.q10[days - 1]),
+              change(p.quantiles.q50[days - 1]),
+              change(p.quantiles.q90[days - 1]),
+              `${Math.round(p.outlook.chance_up_percent)}%`,
+            ]
+          })}
         />
       </Card>
     </div>
+  )
+}
+
+function Outlook({ p }: { p: Prediction }) {
+  const { label, text, Icon } = OUTLOOK[p.outlook.direction]
+  return (
+    <span className={`inline-flex items-center gap-1 font-medium ${text}`}>
+      <Icon className="size-[1em]" aria-hidden /> {label}
+    </span>
   )
 }
 
@@ -167,7 +192,7 @@ function RangePlot({ results }: { results: Prediction[] }) {
     }
   })
   const extent = Math.max(...rows.flatMap((r) => [Math.abs(r.low), Math.abs(r.high)]))
-  const step = [1, 2, 5, 10, 20, 50, 100].find((s) => extent / s <= 3) ?? 200
+  const step = [1, 2, 5, 10, 20, 50, 100].find((s) => extent / s <= 4) ?? 200
   const max = Math.ceil(extent / step) * step
   const ticks = Array.from({ length: (2 * max) / step + 1 }, (_, i) => i * step - max)
   const x = (value: number) => `${((value + max) / (2 * max)) * 100}%`
@@ -180,7 +205,7 @@ function RangePlot({ results }: { results: Prediction[] }) {
           <div
             className="relative mx-3 h-11 rounded group-hover:bg-raised/50"
             tabIndex={0}
-            aria-label={`${r.ticker}: median ${percent(r.mid)}, 80% interval ${percent(r.low)} to ${percent(r.high)}`}
+            aria-label={`${r.ticker}: expected ${percent(r.mid)}, range ${percent(r.low)} to ${percent(r.high)}`}
           >
             {ticks.map((t) => (
               <span
@@ -190,11 +215,15 @@ function RangePlot({ results }: { results: Prediction[] }) {
               />
             ))}
             <span
-              className="absolute top-1/2 h-2 -translate-y-1/2 rounded-full bg-series/35"
-              style={{ left: x(r.low), width: `${((r.high - r.low) / (2 * max)) * 100}%` }}
+              className="absolute top-1/2 h-3 -translate-y-1/2 rounded-l-full bg-down"
+              style={{ left: x(Math.min(r.low, 0)), right: `calc(100% - ${x(Math.min(r.high, 0))})` }}
             />
             <span
-              className="absolute top-1/2 size-3 -translate-1/2 rounded-full bg-series ring-2 ring-surface"
+              className="absolute top-1/2 h-3 -translate-y-1/2 rounded-r-full bg-up"
+              style={{ left: x(Math.max(r.low, 0)), right: `calc(100% - ${x(Math.max(r.high, 0))})` }}
+            />
+            <span
+              className="absolute top-1/2 size-3 -translate-1/2 rounded-full bg-ink ring-2 ring-surface"
               style={{ left: x(r.mid) }}
             />
             <span className="pointer-events-none absolute -top-7 left-1/2 z-10 hidden -translate-x-1/2 rounded-md border bg-surface px-2 py-1 whitespace-nowrap tabular-nums shadow-lg group-focus-within:block group-hover:block">

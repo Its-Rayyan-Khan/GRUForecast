@@ -9,39 +9,43 @@ The architecture is described in [ARCHITECTURE.md](../ARCHITECTURE.md).
 3. Widen Q10 and Q90 with the calibration in `models/calibration.json`.
 4. Convert back to prices.
 
+The direction comes from the same three numbers: two half-normal curves joined at Q50 give the model's odds of ending above the last close. Within 5 points of 50% the app says "no clear direction".
+
+## Models
+
+| Model | How it forecasts 30 days | Trained on |
+|---|---|---|
+| Hybrid GRU-Attention | Q10, Q50 and Q90 for all days at once | The project's original run: 25 tickers, prices up to 21 January 2026 |
+| Vanilla GRU | All days at once | 51 tickers, targets before July 2025 |
+| Stacked LSTM | One day at a time, fed back 30 times | The same |
+| KNN | Average of the 20 most similar 100-day shapes | The same |
+| ARIMA(1,1,1) | Fitted to each 100-day input | – |
+
+The report describes the baselines but does not include their code, so `models/networks.py` and `models/baselines.py` rebuild them. The LSTM matches the report's 178,761 parameters exactly; the GRU has 96,384 (the report says 95,000+).
+
 ## Training
 
 ```bash
 cd backend
-python train_model.py
+python train_model.py lstm gru
 python evaluate_model.py
 ```
 
-Always run both: the calibration belongs to one model file and is ignored for any other.
+`python train_model.py hybrid` retrains the hybrid model and **replaces the bundled one**. A test run on the 51 tickers gave a similar error but predicted a rise for 99% of the forecasts, so the original model was kept. Use `--output` to train into another folder. Run `evaluate_model.py` after any change: the calibration belongs to one model file and is ignored for any other.
 
-| Variable | Default | Purpose |
-|---|---|---|
-| `TRAIN_UNIVERSE` | `large_cap_50` | `large_cap_50`, `sp500`, or `cached` (no API key needed) |
-| `TRAIN_SPLIT` | `random` | `random` as in the report, or `chronological` for a stricter validation |
-| `TRAIN_DAYS` | `730` | Closes per ticker |
-| `TRAIN_EPOCHS`, `TRAIN_BATCH_SIZE` | `20`, `64` | |
-| `TRAIN_MAX_TICKERS` | `500` | Upper limit on tickers |
-| `TRAIN_MIN_PRICE` | `5` | Skips tickers that traded below this |
-| `TRAIN_USE_CACHE` | `true` | Reuses `data_cache/` instead of fetching |
-| `TRAIN_REQUEST_DELAY` | `8` | Seconds between requests; fits the free plan |
-| `TRAIN_OUTPUT_DIR` | `models/` | Set another folder to keep the current model |
+`python fetch_data.py` refreshes the price histories in `data_cache/` with your Twelve Data key.
 
 ## Evaluation
 
-`evaluate_model.py` replays the app on the 37 cached tickers: 4,144 forecasts, each using only prices known on that day. Results are in `models/backtest.json`.
+`evaluate_model.py` replays every model on the cached tickers. Each forecast uses only prices known on that day.
 
-- **Accuracy:** MAPE 5.45%, against 5.10% for assuming that the price does not change. On the 12 tickers not used in training it is 5.83%, against 5.44%.
-- **Intervals:** the raw Q10-Q90 band contains the actual price 64.9% of the time instead of 80%. The script measures how far prices fall outside it and widens it by that amount (split conformal calibration). Fitted on early forecasts and tested on later ones, coverage is 84.0%.
+1. The Q10-Q90 band is widened with split conformal calibration, fitted on 22 January to April 2026.
+2. Everything is then measured on forecasts from May 2026 on. Results are in `models/backtest.json` and in the [main README](../README.md#results).
+3. The shipped calibration uses both periods.
 
-The model was trained on the same two years for 25 of these tickers, so the backtest is not fully out of sample.
+The hybrid model had more recent training data than the baselines, and they had more tickers. The windows overlap, so small differences between models are not significant.
 
 ## Known differences from the report
 
 - `models/training_metrics.json` belongs to the bundled model. Its $7.91 MAE and 4.57% MAPE match the report. Its validation loss (0.0692) and MAE (0.0713) differ from the report's 0.0886 and 0.0922.
-- That run trained on 25 tickers, because most requests hit the API limit. The report says 50. `TRAIN_UNIVERSE=large_cap_50` trains on all 50.
-- The report's baselines (ARIMA, KNN, LSTM, vanilla GRU) have no code in this repository, so their figures cannot be reproduced from it.
+- That run trained on 25 tickers, because most requests hit the API limit. The report says 50.

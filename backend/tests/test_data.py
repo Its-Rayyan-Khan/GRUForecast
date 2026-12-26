@@ -8,8 +8,9 @@ from data_providers.base import RateLimitError, TickerNotFoundError
 from data_providers.local_csv import LocalDataProvider
 from data_providers.market_data import MarketData
 from data_providers.twelvedata import TwelveDataProvider, to_query
-from models.quantiles import picp, pinball
-from train_model import build_model, build_sequences, split_samples
+from models.dataset import between, build_windows
+from models.networks import build_gru, build_hybrid, build_lstm
+from models.quantiles import picp, pinball, probability_above
 
 CACHE = Path(__file__).resolve().parent.parent / "data_cache"
 
@@ -51,7 +52,7 @@ def test_rate_limit_falls_back_to_the_snapshot():
     market = MarketData(live_provider(error(429)), LocalDataProvider(CACHE))
     assert market.fetch("AAPL").source == "snapshot"
     with pytest.raises(RateLimitError):
-        market.fetch("MSFT")
+        market.fetch("ZZZZ")
 
 
 def test_unknown_live_ticker_is_not_found():
@@ -73,17 +74,32 @@ def test_repeated_requests_use_the_cache():
     assert len(calls) == 1
 
 
-def test_training_windows_and_model_size():
-    X, y = build_sequences(np.arange(200.0), 100, 30)
-    assert X.shape == (71, 100) and y.shape == (71, 30)
-    assert y[0, 0] == X[0, -1] + 1
-    assert build_model(100, 30).count_params() == 60442
+def test_snapshots_have_dates():
+    series = LocalDataProvider(CACHE).fetch("NVDA")
+    assert series.dates.is_monotonic_increasing and len(series.dates) == len(series.closes)
 
 
-def test_chronological_split_never_shares_target_days():
-    positions = np.tile(np.arange(600), 3)
-    train, val = split_samples(positions, 30, "chronological", seed=0)
-    assert positions[train].max() + 30 <= positions[val].min()
+def test_model_sizes_match_the_report():
+    assert build_hybrid().count_params() == 60442
+    assert build_lstm().count_params() == 178761
+    assert build_gru().output_shape == (None, 30)
+
+
+def test_windows_use_only_past_prices_and_periods_do_not_overlap():
+    provider = LocalDataProvider(CACHE)
+    windows = build_windows(provider, ["NVDA"], stride=10)
+    closes = provider.fetch("NVDA").closes
+    assert windows.prices(windows.targets)[0] == pytest.approx(closes[365:395])
+    assert windows.low[0, 0] == closes[:365].min()
+    train = windows.select(between(windows, None, "2025-07-01"))
+    later = windows.select(between(windows, "2025-07-01", None))
+    assert train.end.max() < later.start.min()
+
+
+def test_probability_above():
+    assert probability_above(100, 90, 100, 120) == pytest.approx(0.5)
+    assert probability_above(90, 90, 100, 120) == pytest.approx(0.9)
+    assert probability_above(120, 90, 100, 120) == pytest.approx(0.1)
 
 
 def test_metrics():

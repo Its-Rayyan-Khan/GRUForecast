@@ -1,5 +1,7 @@
 import axios from 'axios'
 
+export type Direction = 'up' | 'down' | 'unclear'
+
 export type Prediction = {
   ticker: string
   currency: string
@@ -15,6 +17,7 @@ export type Prediction = {
   forecast_dates: string[] | null
   recent_prices: number[]
   recent_dates: string[] | null
+  outlook: { direction: Direction; chance_up_percent: number }
   risk: {
     end_price: number
     end_change_percent: number
@@ -33,7 +36,7 @@ export type Comparison = {
   failures: { ticker: string; error: string }[]
 }
 
-export type Tickers = { live: boolean; snapshots: string[] }
+export type Tickers = { live: boolean; snapshots: string[]; main: string[] }
 
 export type ModelInfo = {
   parameters: number
@@ -47,11 +50,44 @@ export type Explanation = {
   currency: string
   closes: number[]
   dates: string[] | null
+  scaling: { low: number; high: number; days: number }
+  scaled: number[]
   gru_states: number[][]
+  gates: {
+    cell: number
+    update: number[]
+    reset: number[]
+    candidate: number[]
+    before: number[]
+    state: number[]
+  }
   attention: number[][]
+  dense: { contributions: number[]; bias: number }
+  raw: number[][]
+  calibrated: number[][]
 }
 
-type Errors = { mae_usd: number; mape_percent: number; naive_mape_percent: number }
+export type ModelId = 'hybrid' | 'gru' | 'lstm' | 'knn' | 'arima'
+
+export type ModelPaths = {
+  ticker: string
+  currency: string
+  current_price: number
+  recent_prices: number[]
+  paths: Record<ModelId, number[]>
+}
+
+export type TestedModel = {
+  id: ModelId | 'naive'
+  name: string
+  mae_normalized: number
+  mape: number
+  main_mape: number
+  direction_percent: number | null
+  parameters: number | null
+  inference_ms: number | null
+  horizons: number[]
+}
 
 export type ModelStats = {
   report: {
@@ -73,15 +109,14 @@ export type ModelStats = {
     horizons: { day: number; mae: number; mape: number }[]
     quantiles: { name: string; pinball_loss: number; coverage: number | null }[]
   }
-  backtest:
-    | (Errors & {
-        tickers: number
-        forecasts: number
-        interval: { raw_coverage_percent: number; calibrated_coverage_percent: number }
-        unseen_tickers: { count: number } & Partial<Errors>
-        horizons: { day: number; mape: number; naive_mape: number }[]
-      })
-    | null
+  backtest: {
+    period: [string, string]
+    tickers: number
+    forecasts: number
+    models: TestedModel[]
+    interval: { raw_coverage_percent: number; calibrated_coverage_percent: number }
+    direction: { rose_percent: number; clear_calls: number; clear_correct_percent: number | null }
+  }
 }
 
 // VITE_API_BASE points a separately hosted frontend at its backend.
@@ -100,6 +135,9 @@ export const getTickers = () => http.get<Tickers>('/tickers').then((r) => r.data
 
 export const explain = (ticker: string) =>
   http.get<Explanation>('/explain', { params: { ticker } }).then((r) => r.data)
+
+export const compareModels = (ticker: string) =>
+  http.get<ModelPaths>('/models', { params: { ticker } }).then((r) => r.data)
 
 export const getModel = async () => {
   const [info, stats] = await Promise.all([

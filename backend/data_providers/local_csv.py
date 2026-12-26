@@ -1,4 +1,4 @@
-"""Offline price snapshots in data_cache/ (daily closes, without dates)."""
+"""Offline price snapshots in data_cache/ (date and daily close)."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -24,5 +24,10 @@ class LocalDataProvider:
                 f"No offline snapshot for {symbol}. Set TWELVE_API_SECRET_KEY in backend/.env "
                 "to use live data for any ticker."
             )
-        closes = pd.read_csv(path)["close"].dropna().to_numpy(dtype=float)
-        return PriceSeries(path.stem.upper(), closes, dates=None, source="snapshot")
+        frame = pd.read_csv(path, parse_dates=["date"]).dropna().sort_values("date")
+        return PriceSeries(
+            path.stem.upper(),
+            frame["close"].to_numpy(dtype=float),
+            pd.DatetimeIndex(frame["date"]),
+            source="snapshot",
+        )

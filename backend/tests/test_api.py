@@ -59,17 +59,46 @@ def test_model_matches_the_report(client):
     assert info["quantiles"] == [0.1, 0.5, 0.9]
 
 
-def test_explain_returns_states_and_normalised_attention(client):
-    body = client.get("/api/explain", params={"ticker": "AAPL"}).json()
-    assert len(body["closes"]) == 100
+def test_outlook_agrees_with_the_forecast(client):
+    for ticker in ("NVDA", "META", "GOOGL", "AMZN", "INTC", "AMD", "TSLA"):
+        body = client.get("/api/predict", params={"ticker": ticker, "days_ahead": 30}).json()
+        outlook, change = body["outlook"], body["risk"]["end_change_percent"]
+        assert (outlook["chance_up_percent"] > 50) == (change > 0)
+        clear = abs(outlook["chance_up_percent"] - 50) >= 5
+        assert outlook["direction"] == (("up" if change > 0 else "down") if clear else "unclear")
+
+
+def test_explained_numbers_add_up_to_the_forecast(client):
+    body = client.get("/api/explain", params={"ticker": "NVDA"}).json()
+    forecast = client.get("/api/predict", params={"ticker": "NVDA", "days_ahead": 30}).json()
     assert (len(body["gru_states"]), len(body["gru_states"][0])) == (64, 100)
     assert [sum(head) for head in body["attention"]] == pytest.approx([1] * 4, abs=1e-3)
+
+    gates = body["gates"]
+    for day in (0, 50, 99):
+        update = gates["update"][day]
+        state = update * gates["before"][day] + (1 - update) * gates["candidate"][day]
+        assert state == pytest.approx(gates["state"][day], abs=1e-3)
+
+    dense, (low, high) = body["dense"], (body["scaling"]["low"], body["scaling"]["high"])
+    assert sum(dense["contributions"]) + dense["bias"] == pytest.approx(body["raw"][-1][1], abs=1e-3)
+    prices = [value * (high - low) + low for value in body["calibrated"][-1]]
+    expected = [forecast["quantiles"][q][-1] for q in ("q10", "q50", "q90")]
+    assert prices == pytest.approx(expected, rel=1e-3)
+
+
+def test_all_five_models_forecast_30_days(client):
+    body = client.get("/api/models", params={"ticker": "TSLA"}).json()
+    forecast = client.get("/api/predict", params={"ticker": "TSLA", "days_ahead": 30}).json()
+    assert set(body["paths"]) == {"hybrid", "gru", "lstm", "knn", "arima"}
+    assert all(len(path) == 30 and min(path) > 0 for path in body["paths"].values())
+    assert body["paths"]["hybrid"] == pytest.approx(forecast["predictions"], abs=1e-3)
 
 
 def test_stats_tickers_and_health(client):
     stats = client.get("/api/model-stats").json()
     assert stats["report"]["overall"]["mape_percent"] == 4.57
-    assert len(stats["backtest"]["horizons"]) == 30
+    assert all(len(m["horizons"]) == 30 for m in stats["backtest"]["models"])
     tickers = client.get("/api/tickers").json()
-    assert tickers["live"] is False and "AAPL" in tickers["snapshots"]
+    assert tickers["live"] is False and set(tickers["main"]) <= set(tickers["snapshots"])
     assert client.get("/health").json()["status"] == "healthy"

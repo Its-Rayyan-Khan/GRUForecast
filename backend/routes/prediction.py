@@ -1,5 +1,5 @@
 """Forecast routes."""
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
@@ -10,7 +10,7 @@ from routes.dependencies import get_forecaster
 
 router = APIRouter()
 Forecaster = Annotated[GRUForecaster, Depends(get_forecaster)]
-MAX_COMPARE = 6  # the free Twelve Data plan allows 8 requests a minute
+MAX_COMPARE = 7  # the free Twelve Data plan allows 8 requests a minute
 
 
 class PredictionRequest(BaseModel):
@@ -20,7 +20,7 @@ class PredictionRequest(BaseModel):
 
 class CompareRequest(BaseModel):
     tickers: list[Annotated[str, Field(min_length=1, max_length=30)]] = Field(
-        min_length=1, max_length=MAX_COMPARE, examples=[["AAPL", "ABBV"]]
+        min_length=1, max_length=MAX_COMPARE, examples=[["NVDA", "TSLA"]]
     )
     days_ahead: int = Field(default=30, ge=1, le=30)
 
@@ -41,6 +41,11 @@ class Risk(BaseModel):
     band_width_percent: float
 
 
+class Outlook(BaseModel):
+    direction: Literal["up", "down", "unclear"]
+    chance_up_percent: float
+
+
 class PredictionResponse(BaseModel):
     ticker: str
     currency: str
@@ -56,6 +61,7 @@ class PredictionResponse(BaseModel):
     forecast_dates: list[str] | None
     recent_prices: list[float]
     recent_dates: list[str] | None
+    outlook: Outlook
     risk: Risk
     calibrated: bool
     timestamp: str
