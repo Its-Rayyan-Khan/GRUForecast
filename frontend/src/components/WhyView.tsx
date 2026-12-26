@@ -1,9 +1,11 @@
 import type { ReactNode } from 'react'
-import { Check } from 'lucide-react'
+import { Check, Minus } from 'lucide-react'
+import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 
+import { LegendKey } from '@/components/shared'
 import { Card } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
-import type { ModelStats, TestedModel } from '@/lib/api'
+import type { ModelId, ModelStats, TestedModel } from '@/lib/api'
 import { shortDate } from '@/lib/format'
 import { MODELS } from '@/lib/models'
 
@@ -36,10 +38,13 @@ export function WhyView({ stats }: { stats: ModelStats | null }) {
         </p>
         <ul className="mt-8 space-y-5">
           {others.map((m) => (
-            <li key={m.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 gap-y-2 sm:grid-cols-[150px_minmax(0,1fr)_150px] sm:items-center">
+            <li key={m.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 gap-y-2 sm:grid-cols-[250px_minmax(0,1fr)_150px] sm:items-center">
               <span>
                 vs {m.name}
-                <span className="block text-sm text-muted">missed by {m.main_mape.toFixed(1)}%</span>
+                <span className="block text-sm text-muted">
+                  missed by {m.main_mape.toFixed(1)}%
+                  {m.hybrid_closer_percent != null && `, hybrid closer in ${Math.round(m.hybrid_closer_percent)}% of forecasts`}
+                </span>
               </span>
               <span className="order-last col-span-2 h-3 rounded-full bg-raised sm:order-none sm:col-span-1">
                 <span
@@ -54,6 +59,10 @@ export function WhyView({ stats }: { stats: ModelStats | null }) {
           ))}
         </ul>
       </Card>
+
+      <Design />
+
+      <Horizon models={models} />
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <Card title="It does more with less" note="Trained weights in each neural network. Fewer means a smaller, lighter model.">
@@ -112,10 +121,151 @@ export function WhyView({ stats }: { stats: ModelStats | null }) {
         </ul>
         <p className="mt-5 max-w-[80ch] text-sm text-muted">
           The gaps are small, and the test periods overlap, so another year could rank the models differently. The hybrid
-          model also learned from more recent prices (to January 2026) than the GRU, LSTM and KNN (to June 2025).
+          model also learned from more recent prices (to January 2026) than the GRU, LSTM and KNN (to June 2025), so part of its lead may come from that and not from its design.
         </p>
       </Card>
     </div>
+  )
+}
+
+const PARTS = [
+  {
+    title: '1. Memory',
+    text: 'A GRU layer reads the 100 past prices in order. At each day it decides what to keep and what to forget, so it carries the trend forward without storing every small move.',
+  },
+  {
+    title: '2. Attention',
+    text: 'Four attention heads then compare every day with every other day. A sharp drop three months ago can count as much as yesterday, which memory alone tends to fade out.',
+  },
+  {
+    title: '3. A range, not a guess',
+    text: 'A second GRU layer sums this up, and the last layer writes a low, expected and high price for all 30 days in one step. No forecast is fed back in, so mistakes do not pile up.',
+  },
+]
+
+const ABILITIES: { name: string; has: ModelId[] }[] = [
+  { name: 'Learns patterns from many stocks', has: ['hybrid', 'gru', 'lstm', 'knn'] },
+  { name: 'Remembers the order of events', has: ['hybrid', 'gru', 'lstm', 'arima'] },
+  { name: 'Forecasts all 30 days in one step', has: ['hybrid', 'gru', 'knn'] },
+  { name: 'Weighs any past day directly (attention)', has: ['hybrid'] },
+  { name: 'Shows a range of outcomes here', has: ['hybrid'] },
+]
+const IDS = Object.keys(MODELS) as ModelId[]
+
+function Design() {
+  return (
+    <Card
+      title="What makes it different"
+      note="It adds attention and a price range to the memory that the GRU and LSTM already have."
+    >
+      <div className="grid gap-x-10 gap-y-6 md:grid-cols-3">
+        {PARTS.map((part) => (
+          <div key={part.title} className="border-t-2 border-series pt-4">
+            <h3 className="font-semibold">{part.title}</h3>
+            <p className="mt-1.5 text-muted">{part.text}</p>
+          </div>
+        ))}
+      </div>
+      <div className="mt-8 overflow-x-auto">
+        <table className="w-full min-w-[560px] text-sm">
+          <caption className="sr-only">What each model can do</caption>
+          <thead className="text-muted">
+            <tr>
+              <th scope="col" className="py-2 pr-3 text-left font-medium">
+                Ability
+              </th>
+              {IDS.map((id) => (
+                <th key={id} scope="col" className={`px-2 py-2 font-medium ${id === 'hybrid' ? 'text-ink' : ''}`}>
+                  {MODELS[id].name}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {ABILITIES.map(({ name, has }) => (
+              <tr key={name} className="border-t">
+                <th scope="row" className="py-3 pr-3 text-left font-normal">
+                  {name}
+                </th>
+                {IDS.map((id) => (
+                  <td key={id} className={`px-2 ${id === 'hybrid' ? 'bg-series/10' : ''}`}>
+                    {has.includes(id) ? (
+                      <Check className="mx-auto size-4 text-series" aria-label="Yes" />
+                    ) : (
+                      <Minus className="mx-auto size-4 text-muted opacity-60" aria-label="No" />
+                    )}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Card>
+  )
+}
+
+function Horizon({ models }: { models: TestedModel[] }) {
+  const tested = IDS.map((id) => models.find((m) => m.id === id)!)
+  const points = tested[0].main_horizons.map((_, i) => ({
+    day: i + 1,
+    ...Object.fromEntries(tested.map((m) => [m.id, m.main_horizons[i]])),
+  }))
+  const [hybrid, ...rest] = tested
+  const lead = (i: number) => Math.min(...rest.map((m) => m.main_horizons[i])) - hybrid.main_horizons[i]
+  const [early, late] = [lead(4), lead(29)]
+  const firstLead = points.findIndex((_, i) => points.slice(i).every((_, k) => lead(i + k) > 0))
+  const title =
+    late > early && late > 0
+      ? 'Its lead grows the further ahead it looks'
+      : late > 0
+        ? 'It is the closest after 30 days'
+        : 'Error by forecast day'
+  const axis = { tick: { fill: 'var(--muted)', fontSize: 12 }, tickLine: false }
+  return (
+    <Card title={title} note="Average error on the 7 main stocks for each day of the forecast. Lower is better.">
+      <div className="mb-4 flex flex-wrap gap-x-5 gap-y-2 text-sm text-muted">
+        {tested.map((m) => (
+          <LegendKey key={m.id} color={color(m.id)}>
+            {m.name}
+          </LegendKey>
+        ))}
+      </div>
+      <div className="h-[clamp(260px,40vh,380px)]" role="img" aria-label={`${title}. After 30 days: ${tested.map((m) => `${m.name} ${m.main_horizons[29].toFixed(1)}%`).join(', ')}.`}>
+        <ResponsiveContainer width="100%" height="100%">
+          <LineChart data={points} margin={{ top: 8, right: 16, bottom: 4, left: 0 }}>
+            <CartesianGrid vertical={false} stroke="var(--grid)" />
+            <XAxis dataKey="day" type="number" domain={[1, 30]} ticks={[1, 5, 10, 15, 20, 25, 30]} tickFormatter={(d: number) => `Day ${d}`} axisLine={{ stroke: 'var(--line)' }} {...axis} />
+            <YAxis width={44} tickFormatter={(v: number) => `${v}%`} axisLine={false} {...axis} />
+            <Tooltip
+              cursor={{ stroke: 'var(--muted)', strokeOpacity: 0.5 }}
+              content={({ active, payload, label }) =>
+                active && payload?.length ? (
+                  <div className="rounded-xl border bg-surface p-3 text-sm shadow-lg">
+                    <p className="mb-1.5 font-medium">Day {label}</p>
+                    {tested.map((m) => (
+                      <p key={m.id} className="flex justify-between gap-6 tabular-nums">
+                        <LegendKey color={color(m.id)}>{m.name}</LegendKey>
+                        {m.main_horizons[Number(label) - 1].toFixed(1)}%
+                      </p>
+                    ))}
+                  </div>
+                ) : null
+              }
+            />
+            {[...tested].reverse().map((m) => (
+              <Line key={m.id} dataKey={m.id} stroke={color(m.id)} strokeWidth={m.id === 'hybrid' ? 3 : 1.75} strokeLinecap="round" dot={false} activeDot={{ r: 4 }} isAnimationActive={false} />
+            ))}
+          </LineChart>
+        </ResponsiveContainer>
+      </div>
+      <p className="mt-4 max-w-[90ch] text-muted">
+        {firstLead > 0 &&
+          `In the first ${firstLead} days it is slightly behind. From day ${firstLead + 1} on, no other model comes closer. `}
+        After 30 days the hybrid model misses by {hybrid.main_horizons[29].toFixed(1)}% and the next best model by{' '}
+        {(hybrid.main_horizons[29] + late).toFixed(1)}%.
+      </p>
+    </Card>
   )
 }
 

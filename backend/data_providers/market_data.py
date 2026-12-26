@@ -4,6 +4,7 @@ from __future__ import annotations
 import logging
 import threading
 import time
+from dataclasses import replace
 
 from data_providers.base import DataError, PriceSeries, TickerNotFoundError, normalize_ticker
 from data_providers.local_csv import LocalDataProvider
@@ -47,7 +48,7 @@ class MarketData:
             except TickerNotFoundError:
                 raise error from None
             logger.warning("Live data failed for %s (%s); using the snapshot.", symbol, error)
-            return series
+            return replace(series, note=str(error))
 
         with self._lock:
             if len(self._cache) >= 500:

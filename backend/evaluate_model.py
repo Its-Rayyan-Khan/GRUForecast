@@ -86,6 +86,9 @@ def main() -> None:
         scaled["arima"] = np.concatenate(list(arima))
     scaled["naive"] = np.repeat(test.inputs[:, [-1]], HORIZON, axis=1)
 
+    misses = {
+        name: np.abs(test.prices(scaled[name]) / actual - 1)[main_rows] for name in NAMES
+    }
     models = []
     for name, label in NAMES.items():
         prices = test.prices(scaled[name])
@@ -112,6 +115,13 @@ def main() -> None:
                     ticker: round(mape(actual[test.ticker == ticker], prices[test.ticker == ticker]), 2)
                     for ticker in MAIN_TICKERS
                 },
+                "main_horizons": (misses[name].mean(axis=0) * 100).round(2).tolist(),
+                # How often the hybrid model was closer than this one, over whole forecasts.
+                "hybrid_closer_percent": None
+                if name == "hybrid"
+                else round(
+                    float((misses["hybrid"].mean(axis=1) < misses[name].mean(axis=1)).mean() * 100), 1
+                ),
                 "horizons": [round(mape(actual[:, d], prices[:, d]), 2) for d in range(HORIZON)],
             }
         )
@@ -119,6 +129,17 @@ def main() -> None:
     chance = probability_above(test.inputs[:, -1], *bands[:, -1].T)
     leaning = np.abs(chance - 0.5) >= CLEAR_CALL
     correct = (chance > 0.5) == rose
+
+    # The model's expectation, and what happened, by the price's place in its range.
+    position = np.clip((test.inputs[:, -1] * 5).astype(int), 0, 4)
+    positions = [
+        {
+            "forecasts": int((position == fifth).sum()),
+            "called_rise_percent": round(float((chance[position == fifth] > 0.5).mean() * 100), 1),
+            "rose_percent": round(float(rose[position == fifth].mean() * 100), 1),
+        }
+        for fifth in range(5)
+    ]
 
     def coverage(forecast: np.ndarray) -> float:
         return round(picp(test.targets, forecast[..., Q10], forecast[..., Q90]), 1)
@@ -128,6 +149,7 @@ def main() -> None:
         "tickers": len(np.unique(test.ticker)),
         "forecasts": len(test.inputs),
         "models": models,
+        "positions": positions,
         "pinball_loss": {
             f"q{round(q * 100)}": round(pinball(test.targets, bands[..., i], q), 4)
             for i, q in enumerate(QUANTILES)

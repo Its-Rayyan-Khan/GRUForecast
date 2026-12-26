@@ -50,6 +50,7 @@ class PredictionResponse(BaseModel):
     ticker: str
     currency: str
     data_source: str
+    data_note: str | None
     as_of: str | None
     current_price: float
     predicted_price: float

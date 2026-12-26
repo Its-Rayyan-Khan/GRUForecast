@@ -37,6 +37,7 @@ class PriceSeries:
     dates: pd.DatetimeIndex | None  # None when the source has no dates
     source: str  # "live" or "snapshot"
     currency: str = "USD"
+    note: str | None = None  # why live data was not used, if it was tried
 
 
 def normalize_ticker(raw: str) -> str:

@@ -36,6 +36,15 @@ def explain(
     return forecaster.explain(ticker)
 
 
+@router.get("/reasons")
+def reasons(
+    forecaster: Annotated[GRUForecaster, Depends(get_forecaster)],
+    ticker: Annotated[str, Query(min_length=1, max_length=30)],
+):
+    """What one ticker's forecast rests on."""
+    return forecaster.reasons(ticker)
+
+
 @router.get("/models")
 def compare_models(
     request: Request,

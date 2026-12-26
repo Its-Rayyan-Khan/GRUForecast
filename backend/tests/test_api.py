@@ -87,6 +87,15 @@ def test_explained_numbers_add_up_to_the_forecast(client):
     assert prices == pytest.approx(expected, rel=1e-3)
 
 
+def test_reasons_cover_the_whole_input(client):
+    body = client.get("/api/reasons", params={"ticker": "NVDA"}).json()
+    explained = client.get("/api/explain", params={"ticker": "NVDA"}).json()
+    assert body["range"]["position_percent"] == pytest.approx(explained["scaled"][-1] * 100, abs=0.1)
+    assert len(body["periods"]) == 5
+    assert all(len(period["effects"]) == 30 for period in body["periods"])
+    assert body["periods"][-1]["end"] == explained["dates"][-1]
+
+
 def test_all_five_models_forecast_30_days(client):
     body = client.get("/api/models", params={"ticker": "TSLA"}).json()
     forecast = client.get("/api/predict", params={"ticker": "TSLA", "days_ahead": 30}).json()

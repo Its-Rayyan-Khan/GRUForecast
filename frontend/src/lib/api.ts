@@ -6,6 +6,7 @@ export type Prediction = {
   ticker: string
   currency: string
   data_source: 'live' | 'snapshot'
+  data_note: string | null
   as_of: string | null
   current_price: number
   predicted_price: number
@@ -67,6 +68,15 @@ export type Explanation = {
   calibrated: number[][]
 }
 
+export type Reasons = {
+  ticker: string
+  range: { low: number; high: number; days: number; position_percent: number }
+  periods: { start: string | null; end: string | null; price_change_percent: number; effects: number[] }[]
+  changes: { week: number; month: number; quarter: number }
+  daily_move_percent: number
+  largest_move: { date: string | null; percent: number }
+}
+
 export type ModelId = 'hybrid' | 'gru' | 'lstm' | 'knn' | 'arima'
 
 export type ModelPaths = {
@@ -88,6 +98,8 @@ export type TestedModel = {
   parameters: number | null
   inference_ms: number | null
   horizons: number[]
+  main_horizons: number[]
+  hybrid_closer_percent: number | null
 }
 
 export type ModelStats = {
@@ -115,6 +127,7 @@ export type ModelStats = {
     tickers: number
     forecasts: number
     models: TestedModel[]
+    positions: { forecasts: number; called_rise_percent: number; rose_percent: number }[]
     interval: { raw_coverage_percent: number; calibrated_coverage_percent: number }
     direction: { rose_percent: number; clear_calls: number; clear_correct_percent: number | null }
   }
@@ -136,6 +149,9 @@ export const getTickers = () => http.get<Tickers>('/tickers').then((r) => r.data
 
 export const explain = (ticker: string) =>
   http.get<Explanation>('/explain', { params: { ticker } }).then((r) => r.data)
+
+export const getReasons = (ticker: string) =>
+  http.get<Reasons>('/reasons', { params: { ticker } }).then((r) => r.data)
 
 export const compareModels = (ticker: string) =>
   http.get<ModelPaths>('/models', { params: { ticker } }).then((r) => r.data)

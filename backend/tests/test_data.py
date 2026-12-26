@@ -50,7 +50,8 @@ def test_ticker_translation(ticker, query):
 
 def test_rate_limit_falls_back_to_the_snapshot():
     market = MarketData(live_provider(error(429)), LocalDataProvider(CACHE))
-    assert market.fetch("AAPL").source == "snapshot"
+    fallback = market.fetch("AAPL")
+    assert fallback.source == "snapshot" and "limit" in fallback.note
     with pytest.raises(RateLimitError):
         market.fetch("ZZZZ")
 

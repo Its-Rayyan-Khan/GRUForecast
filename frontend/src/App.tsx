@@ -8,7 +8,6 @@ import { ModelsView } from '@/components/ModelsView'
 import { WhyView } from '@/components/WhyView'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { getModel, getTickers, type ModelInfo, type ModelStats, type Tickers } from '@/lib/api'
-import { cn } from '@/lib/utils'
 
 type Theme = 'dark' | 'light'
 
@@ -49,16 +48,10 @@ function App() {
             <TabsTrigger value="forecast">Forecast</TabsTrigger>
             <TabsTrigger value="stocks">Stocks</TabsTrigger>
             <TabsTrigger value="models">Models</TabsTrigger>
-            <TabsTrigger value="why">Why hybrid</TabsTrigger>
             <TabsTrigger value="how">How it works</TabsTrigger>
+            <TabsTrigger value="why">Why hybrid</TabsTrigger>
           </TabsList>
           <div className="ml-auto flex items-center gap-3">
-            {tickers && (
-              <span className="flex items-center gap-2 text-sm text-muted max-sm:sr-only">
-                <span className={cn('size-2 rounded-full', tickers.live ? 'bg-up' : 'bg-muted')} aria-hidden />
-                {tickers.live ? 'Live prices' : 'Saved prices'}
-              </span>
-            )}
             <button
               type="button"
               onClick={toggleTheme}

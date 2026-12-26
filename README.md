@@ -40,8 +40,8 @@ The notebook includes:
 - **Forecast:** a clear call for each stock (likely to rise, likely to fall, or no clear direction), the chance of each, and dotted green and red paths with the possible gain and loss in percent
 - **Stocks:** NVIDIA, Meta, Google, Amazon, Intel, AMD and Tesla side by side, or any seven tickers
 - **Models:** the hybrid model against Vanilla GRU, Stacked LSTM, KNN and ARIMA, on one chart and in a shared test
-- **Why hybrid:** where the hybrid model beats the others, stock by stock, and where it does not
 - **How it works:** the full calculation with the network's real numbers, from price to percentage
+- **Why hybrid:** where the hybrid model beats the others, stock by stock, and where it does not
 - Live prices from Twelve Data, or bundled price histories when no key is set
 - Dark and light themes, CSV export
 
@@ -99,6 +99,7 @@ npm run build               # updates frontend/dist, which the backend serves
 | `GET /api/explain?ticker=AAPL` | Every intermediate number of the forecast |
 | `GET /api/models?ticker=AAPL` | 30-day forecasts of all five models |
 | `GET /api/model-stats` | Published results and the shared model test |
+| `GET /api/reasons?ticker=NVDA` | What one forecast rests on: place in the range, months that shaped it, recent moves |
 | `GET /api/tickers` | Featured and offline tickers, and whether live data is on |
 | `GET /health` | Health check |
 
@@ -168,3 +169,5 @@ MIT
 ## Contributing
 
 Contributions are welcome! Please feel free to submit a Pull Request.
+
+Company logos come from the [Simple Icons](https://simpleicons.org) and [SVG Logos](https://github.com/gilbarbara/logos) collections and are trademarks of their owners.

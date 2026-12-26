@@ -25,6 +25,7 @@ from models.quantiles import Q10, Q50, Q90, QUANTILES, probability_above
 logger = logging.getLogger(__name__)
 
 HISTORY_DAYS = 100
+BLOCK_DAYS = 20  # about one month of trading
 CLEAR_CALL = 0.05  # closer than this to 50:50, the outlook is "unclear"
 
 
@@ -163,6 +164,59 @@ class GRUForecaster:
             "calibrated": self._widen(raw).round(5).tolist(),
         }
 
+    def reasons(self, ticker: str) -> dict:
+        """What this forecast rests on: the price's place in its range, and each period."""
+        series, closes, scaled, low, span = self._load_inputs(ticker)
+        current = float(closes[-1])
+
+        # Replace one period at a time with a straight line and see how the forecast moves.
+        blocks = [(start, start + BLOCK_DAYS) for start in range(0, len(scaled), BLOCK_DAYS)]
+        variants = [scaled]
+        for start, end in blocks:
+            smooth = scaled.copy()
+            last = min(end, len(scaled) - 1)
+            before = scaled[start - 1] if start else scaled[last]
+            smooth[start : last + 1] = np.linspace(before, scaled[last], last - start + 2)[1:]
+            variants.append(smooth)
+        expected = self.predict_quantiles(np.array(variants))[..., Q50] * span + low
+        effects = (expected[0] - expected[1:]) / current * 100
+
+        recent = closes[-self.sequence_length :]
+        moves = np.diff(recent) / recent[:-1] * 100
+        dates = series.dates[-self.sequence_length :] if series.dates is not None else None
+
+        def day(index: int) -> str | None:
+            return None if dates is None else dates[index].strftime("%Y-%m-%d")
+
+        def change(days: int) -> float:
+            return round(float(current / closes[-days - 1] - 1) * 100, 2)
+
+        largest = int(np.abs(moves).argmax())
+        return {
+            "ticker": series.ticker,
+            "range": {
+                "low": low,
+                "high": low + span,
+                "days": len(closes),
+                "position_percent": round(float(scaled[-1]) * 100, 1),
+            },
+            "periods": [
+                {
+                    "start": day(start),
+                    "end": day(end - 1),
+                    "price_change_percent": round(
+                        float(recent[end - 1] / recent[max(start - 1, 0)] - 1) * 100, 2
+                    ),
+                    # Percentage points this period adds to the expected change of each day.
+                    "effects": effect.round(2).tolist(),
+                }
+                for (start, end), effect in zip(blocks, effects)
+            ],
+            "changes": {"week": change(5), "month": change(21), "quarter": change(63)},
+            "daily_move_percent": round(float(np.abs(moves).mean()), 2),
+            "largest_move": {"date": day(largest + 1), "percent": round(float(moves[largest]), 2)},
+        }
+
     def compare_models(self, ticker: str, baselines: dict) -> dict:
         """The expected price path of every model for the same input."""
         series, closes, scaled, low, span = self._load_inputs(ticker)
@@ -211,6 +265,7 @@ class GRUForecaster:
             "ticker": series.ticker,
             "currency": series.currency,
             "data_source": series.source,
+            "data_note": series.note,
             "as_of": history_dates[-1] if history_dates else None,
             "current_price": current,
             "predicted_price": float(median[0]),
