@@ -136,8 +136,8 @@ function HeadToHead({ scope, stocks }: { scope: Scope; stocks: Analysis['stocks'
               {m.error.toFixed(2)}% → {(m.error - m.points).toFixed(2)}%
             </p>
             <dl className="mt-4 space-y-3 text-sm tabular-nums">
-              <Share name="Closer on" value={`${m.stocks} of ${scope.stocks} stocks`} share={(m.stocks / scope.stocks) * 100} />
-              <Share name="Holds in" value={`${m.certain.toFixed(0)}% of re-runs`} share={m.certain} />
+              <Share name="Stocks won" value={`${m.stocks} of ${scope.stocks}`} share={(m.stocks / scope.stocks) * 100} />
+              <Share name="Re-runs won" value={`${m.certain.toFixed(0)}%`} share={m.certain} />
               <div className="flex justify-between gap-2">
                 <dt className="text-muted">On day 30</dt>
                 <dd className="font-medium">{signed(m.late)}</dd>
@@ -154,7 +154,7 @@ function HeadToHead({ scope, stocks }: { scope: Scope; stocks: Analysis['stocks'
         <MarginFormulas scope={scope} id={rows[0].id} />
       </div>
       <p className="mt-4 max-w-[95ch] text-sm text-muted">
-        A re-run draws the test days again at random, 4,000 times in all. The more often the lead holds, the less it looks like
+        Stocks won are those with the smaller error of the two. A re-run draws the test days again at random, 4,000 times in all. The more often the lead holds, the less it looks like
         luck. Bad cases are the misses that only 1 in 10 forecasts exceeds.
       </p>
     </Card>

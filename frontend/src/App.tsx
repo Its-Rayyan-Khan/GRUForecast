@@ -44,10 +44,8 @@ function App() {
       <header className="border-b bg-surface">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-8 px-4 sm:px-6">
           <div className="flex items-center gap-2.5 py-3">
-            <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" className="size-10" />
-            <span className="text-lg font-semibold tracking-tight">
-              Hybrid <span className="text-accent">GRU-Attention</span>
-            </span>
+            <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" className="size-8" />
+            <span className="text-lg font-semibold tracking-tight">Hybrid GRU-Attention</span>
           </div>
           <TabsList className="order-last w-full max-md:overflow-x-auto md:order-none md:w-auto md:self-end">
             <TabsTrigger value="forecast">Forecast</TabsTrigger>
