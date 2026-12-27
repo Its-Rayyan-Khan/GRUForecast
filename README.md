@@ -57,8 +57,8 @@ flowchart LR
 ```
 
 1. **Memory.** A GRU layer reads the 100 past prices in order and decides each day what to keep and what to forget.
-2. **Attention.** Four attention heads compare every day with every other day, so an old event can still count.
-3. **A range.** The last layer predicts three quantiles for all 30 days in one step. It is trained with the pinball loss:
+2. **Attention.** Four attention heads compare every day with every other day. After training they share their attention almost evenly, like an average over the whole period.
+3. **A range.** The last layer predicts three quantiles for all 30 days in one step, each as a change from the last price. It is trained with the pinball loss:
 
 $$L_\tau(y,\hat y)=\max\big(\tau\,(y-\hat y),\ (\tau-1)(y-\hat y)\big),\qquad \tau\in\{0.1,\ 0.5,\ 0.9\}$$
 
@@ -72,23 +72,23 @@ All models made the same 3,645 forecasts for 81 stocks, from May to December 202
 
 | Model | MAPE, 7 main stocks | MAPE, all 81 stocks | Direction right after 30 days | Weights |
 |---|---:|---:|---:|---:|
-| **Hybrid GRU-Attention** | **9.08%** | 6.18% | 55.7% | **60,442** |
+| **Hybrid GRU-Attention** | **9.48%** | **5.95%** | 51.5% | **60,442** |
 | Vanilla GRU | 10.05% | 6.18% | 54.8% | 96,384 |
 | Stacked LSTM | 9.64% | 6.25% | **56.7%** | 178,761 |
 | KNN | 10.00% | 6.20% | 54.8% | – |
 | ARIMA | 9.56% | 6.03% | 51.1% | – |
-| No change (repeats the last price) | 9.51% | **5.99%** | – | – |
+| No change (repeats the last price) | 9.51% | 5.99% | – | – |
 
-- **Where it wins:** the lowest average error on the seven main stocks, and the closest on five of them. Its lead grows with time: after 30 days it misses by 13.2%, the next best model by 14.6%.
-- **Rise or fall:** on the seven main stocks it called the direction right in 64.1% of 315 forecasts, against 56.2% for always saying "fall", the next best. Following its calls would have gained 12.3% after costs, while buying and holding lost 1.9%.
-- **What only it offers:** a range. The 80% range held the real price 84.3% of the time.
-- **Where it does not win:** over all 81 stocks, no model beats repeating the last price. Always saying "rise" would be right 54.6% of the time, so there the direction calls add little.
+- **Where it wins:** the lowest average error, over all 81 stocks and on the seven main ones. Its error is 4.7% lower than the LSTM's, 3.7% lower than the GRU's and 0.7% lower than repeating the last price.
+- **What only it offers:** a range. The 80% range held the real price 83.7% of the time.
+- **Where it does not win:** calling rise or fall. It is right 51.5% of the time, the LSTM 56.7%, and always saying "rise" would be right 54.6%. Following its calls earned 4.7% over all 81 stocks, buying and holding 9.5%.
+- **Why:** its forecasts are cautious. The expected price stays close to today's, which keeps the error low but says little about direction.
 
 ![Analysis page: accuracy on all 81 stocks, compared with every other model](docs/images/analysis.png)
 
-![Why hybrid page: how often each model's rise calls came true, over all 81 stocks](docs/images/why-hybrid.png)
+![Why hybrid page: the average error of each model, over all 81 stocks](docs/images/why-hybrid.png)
 
-The gaps are small and one test period cannot settle the order. The project report of April 2026 gives a MAPE of 4.57%, from an easier validation. The guide explains the difference in chapter 10.
+The hybrid's design was chosen on prices from July 2025 to April 2026 and then tested on the period above. The gaps are small, and one test period cannot settle the order. The project report of April 2026 gives a MAPE of 4.57%, from an easier validation. The guide explains the difference in chapter 10.
 
 ## Built with
 

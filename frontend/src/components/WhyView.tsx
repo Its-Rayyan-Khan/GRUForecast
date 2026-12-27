@@ -28,13 +28,13 @@ export function WhyView({ stats }: { stats: ModelStats | null }) {
 
   return (
     <div className="space-y-5">
-      <RiseCalls scope={all} period={analysis.period} />
+      <ErrorGaps models={models} scope={all} period={analysis.period} />
 
       <Design />
 
-      <ErrorGaps models={models} />
-
       <Horizon models={models} />
+
+      <RiseCalls scope={all} />
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <Card title="It does more with less" note="Trained weights in each neural network. Fewer means a smaller, lighter model.">
@@ -96,8 +96,9 @@ export function WhyView({ stats }: { stats: ModelStats | null }) {
           <Score test="Smallest neural network" models={models} value={(m) => m.parameters} />
         </ul>
         <p className="mt-5 max-w-[80ch] text-sm text-muted">
-          The gaps are small, and the test periods overlap, so another year could rank the models differently. The hybrid
-          model also learned from more recent prices (to January 2026) than the GRU, LSTM and KNN (to June 2025), so part of the differences may come from that and not from its design.
+          The gaps are small, and the test periods overlap, so another year could rank the models differently. All models
+          learned from prices up to June 2025, but the hybrid model saw all {all.stocks} stocks and mirrored copies of
+          their prices, the GRU, LSTM and KNN 51 stocks. Part of the differences may come from that and not from its design.
         </p>
       </Card>
     </div>
@@ -105,7 +106,7 @@ export function WhyView({ stats }: { stats: ModelStats | null }) {
 }
 
 /** How often a rise call came true, against always saying "rise". */
-function RiseCalls({ scope, period }: { scope: Scope; period: [string, string] }) {
+function RiseCalls({ scope }: { scope: Scope }) {
   const value = (id: TestedModel['id']) => byId(scope.models, id).scores.precision!
   const ranked = [...IDS].sort((a, b) => value(b) - value(a))
   const hybrid = value('hybrid')
@@ -113,19 +114,13 @@ function RiseCalls({ scope, period }: { scope: Scope; period: [string, string] }
     ...ranked.map((id) => ({ id, name: MODELS[id].name, value: value(id), color: MODELS[id].color })),
     { id: 'always', name: 'Always saying “rise”', value: scope.rose_percent, color: 'var(--muted)' },
   ]
+  const clear = ranked[0] === 'hybrid' && hybrid - value(ranked[1]) >= 1
   return (
-    <Card>
-      <h1 className="max-w-[24ch] text-3xl font-semibold tracking-tight text-balance sm:text-4xl">
-        {ranked[0] === 'hybrid'
-          ? `Across all ${scope.stocks} stocks, its rise calls are the most reliable`
-          : `How reliable are its rise calls across all ${scope.stocks} stocks?`}
-      </h1>
-      <p className="mt-3 max-w-[70ch] text-muted">
-        When the hybrid model says that a price will be higher after 30 days, it is right {hybrid.toFixed(1)}% of the time.
-        This comes from {scope.forecasts.toLocaleString('en-US')} forecasts from {shortDate(period[0])} to{' '}
-        {shortDate(period[1])}, on prices no model had seen.
-      </p>
-      <ul className="mt-8 space-y-4">
+    <Card
+      title={clear ? 'Its rise calls are the most reliable' : 'How reliable are its rise calls?'}
+      note={`When the hybrid model says that a price will be higher after 30 days, it is right ${hybrid.toFixed(1)}% of the time.`}
+    >
+      <ul className="space-y-4">
         {rows.map((r) => (
           <li key={r.id} className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1.5 sm:grid-cols-[180px_minmax(0,1fr)_60px] ${r.id === 'hybrid' ? 'font-semibold' : ''}`}>
             <span>{r.name}</span>
@@ -141,7 +136,7 @@ function RiseCalls({ scope, period }: { scope: Scope; period: [string, string] }
 }
 
 /** Average error against each other method: blue to the right is better, orange to the left is worse. */
-function ErrorGaps({ models }: { models: TestedModel[] }) {
+function ErrorGaps({ models, scope, period }: { models: TestedModel[]; scope: Scope; period: [string, string] }) {
   const hybrid = models.find((m) => m.id === 'hybrid')!
   const rows = models
     .filter((m) => m.id !== 'hybrid')
@@ -149,12 +144,22 @@ function ErrorGaps({ models }: { models: TestedModel[] }) {
     .sort((a, b) => b.gain - a.gain)
   const widest = Math.max(...rows.map((m) => Math.abs(m.gain)))
   const errors = models.map((m) => m.mape)
+  const first = hybrid.mape === Math.min(...errors)
   return (
-    <Card
-      title={`Average error: all ${models.length} methods are within ${(Math.max(...errors) - Math.min(...errors)).toFixed(1)} points`}
-      note={`The hybrid model misses the real price by ${hybrid.mape.toFixed(2)}% on average. Blue bars show how much lower its error is than the other method’s, orange bars how much higher.`}
-    >
-      <ul className="space-y-4">
+    <Card>
+      <h1 className="max-w-[24ch] text-3xl font-semibold tracking-tight text-balance sm:text-4xl">
+        {first
+          ? `Across all ${scope.stocks} stocks, it has the lowest average error`
+          : `How close does it get across all ${scope.stocks} stocks?`}
+      </h1>
+      <p className="mt-3 max-w-[70ch] text-muted">
+        The hybrid model misses the real price by {hybrid.mape.toFixed(2)}% on average, over{' '}
+        {scope.forecasts.toLocaleString('en-US')} forecasts from {shortDate(period[0])} to {shortDate(period[1])} on prices
+        no model had seen. The race is close: all {models.length} methods are within{' '}
+        {(Math.max(...errors) - Math.min(...errors)).toFixed(1)} points. Bars to the right show how much lower its error is
+        than the other method’s{rows.some((m) => m.gain < 0) && ', bars to the left how much higher'}.
+      </p>
+      <ul className="mt-8 space-y-4">
         {rows.map((m) => {
           const size = (Math.abs(m.gain) / widest) * 50
           return (
@@ -186,7 +191,7 @@ const PARTS = [
   },
   {
     title: '2. Attention',
-    text: 'Four attention heads then compare every day with every other day. A sharp drop three months ago can count as much as yesterday, which memory alone tends to fade out.',
+    text: 'Four attention heads then compare every day with every other day, so old days are not faded out. After training they share their attention almost evenly, which gives the model a view of the whole period.',
   },
   {
     title: '3. A range, not a guess',
@@ -284,9 +289,9 @@ function Horizon({ models }: { models: TestedModel[] }) {
         series={IDS.map((id) => ({ key: id, ...MODELS[id], values: gap(id), strong: id === 'hybrid' }))}
       />
       <p className="mt-4 max-w-[90ch] text-muted">
-        On day 1 the hybrid model misses by {first.toFixed(2)} points more than repeating the last price, after 30 days by{' '}
-        {last.toFixed(2)}.{' '}
-        {from > 0 && `From day ${from + 1} on it is closer than the GRU, LSTM and KNN, and their gaps to the last price have grown by day 30.`}
+        Compared with repeating the last price, the hybrid model’s error is {signedPoints(first)} points on day 1 and{' '}
+        {signedPoints(last)} points after 30 days.{' '}
+        {from >= 0 && `${from ? `From day ${from + 1} on` : 'On every day'} it is closer than the GRU, LSTM and KNN.`}
       </p>
     </Card>
   )

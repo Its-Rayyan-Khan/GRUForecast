@@ -97,10 +97,10 @@ Run these in `backend/`. Refresh the saved prices (needs a key, about 11 minutes
 python fetch_data.py
 ```
 
-Train the LSTM and GRU:
+Train the networks. This **replaces the model files**; add `--output some_folder` to keep the old ones. The hybrid takes about 10 minutes:
 
 ```bash
-python train_model.py lstm gru
+python train_model.py hybrid lstm gru
 ```
 
 Test all models and recalibrate the range:
@@ -109,7 +109,7 @@ Test all models and recalibrate the range:
 python evaluate_model.py
 ```
 
-`python train_model.py hybrid` **replaces the original hybrid model**. Add `--output some_folder` to keep it. Always run `evaluate_model.py` after changing the hybrid model, because the calibration belongs to one model file and is ignored for any other.
+Always run `evaluate_model.py` after changing the hybrid model, because the calibration belongs to one model file and is ignored for any other.
 
 ## 7. Put it online
 

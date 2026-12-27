@@ -63,6 +63,7 @@ class GRUForecaster:
             x for x in self.model.layers if isinstance(x, keras.layers.MultiHeadAttention)
         )
         self._gru = grus[0]
+        self._dense = next(x for x in self.model.layers if isinstance(x, keras.layers.Dense))
         self._memories = keras.Model(self.model.input, [gru.output for gru in grus])
         self._predict = compiled(self.model)
         self._lock = threading.Lock()
@@ -136,8 +137,8 @@ class GRUForecaster:
         states, summary = np.asarray(memory, dtype=float)[0], np.asarray(summary, dtype=float)[0]
 
         raw = self.predict_quantiles(scaled[None])[0]
-        weights, biases = (np.asarray(w, dtype=float) for w in self.model.layers[-2].get_weights())
-        # The dense output that became the median of the last day.
+        weights, biases = (np.asarray(w, dtype=float) for w in self._dense.get_weights())
+        # The dense output that became the median of the last day. It is a change from the last price.
         outputs = (summary @ weights + biases)[-len(QUANTILES) :]
         column = len(biases) - len(QUANTILES) + int(np.argsort(outputs)[Q50])
         dates = series.dates
@@ -158,6 +159,7 @@ class GRUForecaster:
             "dense": {
                 "contributions": (summary * weights[:, column]).round(5).tolist(),
                 "bias": round(float(biases[column]), 5),
+                "last": round(float(scaled[-1]), 5),
             },
             # (days, 3) scaled quantiles, before and after calibration
             "raw": raw.round(5).tolist(),

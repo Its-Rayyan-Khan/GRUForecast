@@ -66,7 +66,8 @@ export type Explanation = {
     state: number[]
   }
   attention: number[][]
-  dense: { contributions: number[]; bias: number }
+  /** `last` is the last scaled close: the network adds its change to it. */
+  dense: { contributions: number[]; bias: number; last: number }
   raw: number[][]
   calibrated: number[][]
 }

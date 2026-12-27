@@ -49,9 +49,9 @@ const DETAILS: Record<keyof typeof MODELS, Model> = {
       },
       {
         title: 'Three prices for each day',
-        label: 'Forecast for quantile q equals W times the summary plus b',
-        formula: `${subsup(guessed, v('d'), v('q'))}${o('=')}${sub(v('W'), `${v('d')}${o(',')}${v('q')}`)}${v('s')}${o('+')}${sub(v('b'), `${v('d')}${o(',')}${v('q')}`)}${o(',')}<mspace width="0.6em"/>${v('q')}${o('∈')}<mrow><mo>{</mo>${n('0.1')}${o(',')}${n('0.5')}${o(',')}${n('0.9')}<mo>}</mo></mrow>`,
-        text: 's is the summary of the second GRU. The low (q = 0.1), expected (0.5) and high price (0.9) come out together.',
+        label: 'Forecast for quantile q equals the last price plus W times the summary plus b',
+        formula: `${subsup(guessed, v('d'), v('q'))}${o('=')}${sub(v('x'), n(100))}${o('+')}${sub(v('W'), `${v('d')}${o(',')}${v('q')}`)}${v('s')}${o('+')}${sub(v('b'), `${v('d')}${o(',')}${v('q')}`)}${o(',')}<mspace width="0.6em"/>${v('q')}${o('∈')}<mrow><mo>{</mo>${n('0.1')}${o(',')}${n('0.5')}${o(',')}${n('0.9')}<mo>}</mo></mrow>`,
+        text: 'x₁₀₀ is the last price and s the summary of the second GRU, so the network predicts the change from today. The low (q = 0.1), expected (0.5) and high price (0.9) come out together.',
       },
       {
         title: 'What it is trained to minimise',

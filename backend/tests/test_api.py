@@ -81,7 +81,9 @@ def test_explained_numbers_add_up_to_the_forecast(client):
         assert state == pytest.approx(gates["state"][day], abs=1e-3)
 
     dense, (low, high) = body["dense"], (body["scaling"]["low"], body["scaling"]["high"])
-    assert sum(dense["contributions"]) + dense["bias"] == pytest.approx(body["raw"][-1][1], abs=1e-3)
+    assert dense["last"] == body["scaled"][-1]
+    total = dense["last"] + sum(dense["contributions"]) + dense["bias"]
+    assert total == pytest.approx(body["raw"][-1][1], abs=1e-3)
     prices = [value * (high - low) + low for value in body["calibrated"][-1]]
     expected = [forecast["quantiles"][q][-1] for q in ("q10", "q50", "q90")]
     assert prices == pytest.approx(expected, rel=1e-3)

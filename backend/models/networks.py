@@ -14,7 +14,11 @@ def compiled(model: keras.Model):
 
 
 def build_hybrid(sequence_length: int = 100, horizon: int = 30) -> keras.Model:
-    """Hybrid GRU-Attention (report figure 4.2): 60,442 parameters."""
+    """Hybrid GRU-Attention: 60,442 parameters.
+
+    The network predicts the change from the last price, which is added to every output, so an
+    untrained network repeats today's price and training only has to learn the movement.
+    """
     inputs = layers.Input(shape=(sequence_length, 1))
     x = layers.GRU(64, return_sequences=True)(inputs)
     x = layers.Dropout(0.25)(x)
@@ -23,8 +27,11 @@ def build_hybrid(sequence_length: int = 100, horizon: int = 30) -> keras.Model:
     x = layers.LayerNormalization()(x)
     x = layers.GRU(64)(x)
     x = layers.Dropout(0.25)(x)
-    x = layers.Dense(horizon * len(QUANTILES))(x)
-    outputs = layers.Reshape((horizon, len(QUANTILES)))(x)
+    small = keras.initializers.RandomNormal(stddev=1e-3)
+    x = layers.Dense(horizon * len(QUANTILES), kernel_initializer=small)(x)
+    change = layers.Reshape((horizon, len(QUANTILES)))(x)
+    last = layers.Cropping1D((sequence_length - 1, 0))(inputs)
+    outputs = layers.Add()([change, last])  # (30, 3) + (1, 1): the same last price everywhere
     return keras.Model(inputs, outputs, name="hybrid")
 
 

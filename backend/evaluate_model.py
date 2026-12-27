@@ -1,9 +1,9 @@
 """
 Test the hybrid model and every baseline on the same unseen period.
 
-Each forecast uses only prices known on its day, exactly as the API does. The bundled hybrid
-model was trained on prices up to 21 January 2026 and the baselines on prices before 2026, so
-every later date is new to all of them. The 80% band is widened with split conformal
+Each forecast uses only prices known on its day, exactly as the API does. All networks learned
+from prices before July 2025. The design of the hybrid model was chosen on July 2025 to April
+2026, so May 2026 on is new to every model. The 80% band is widened with split conformal
 calibration fitted up to the end of April, and everything is measured from May on.
 
 Usage: python evaluate_model.py

@@ -43,7 +43,7 @@ export function Ranges({ scope }: { scope: Scope }) {
         </Rule>
       </div>
       <p className="mt-4 text-sm text-muted">
-        The network’s own range was too narrow, so it is widened by its misses from January to April 2026, before this test. The
+        The network’s own range is widened by its misses from January to April 2026, before this test. The
         other models give no range. If one is added to them afterwards in the same way, the interval scores are close:{' '}
         {models.hybrid.score.toFixed(1)} for the hybrid model, {low.toFixed(1)} to {high.toFixed(1)} for the others (lower is better).
       </p>

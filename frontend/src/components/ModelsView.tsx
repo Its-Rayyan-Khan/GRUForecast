@@ -241,8 +241,8 @@ function Tested({ data }: { data: ModelStats['backtest'] }) {
       />
       <p className="mt-4 text-sm text-muted">
         The hybrid model’s 80% range held the real price {data.interval.calibrated_coverage_percent}% of the time (
-        {data.interval.raw_coverage_percent}% before calibration). It learned from prices up to January 2026, the GRU, LSTM
-        and KNN from prices before July 2025. Small gaps between models can be chance. The Analysis
+        {data.interval.raw_coverage_percent}% before calibration). All models learned from prices before July 2025, the hybrid
+        model from {data.tickers} stocks, the GRU, LSTM and KNN from 51. Small gaps between models can be chance. The Analysis
         page shows every score with its formula.
       </p>
     </Card>

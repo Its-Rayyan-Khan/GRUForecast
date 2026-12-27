@@ -14,10 +14,13 @@ const LAYERS: Record<string, [string, string]> = {
   Dropout: ['Dropout, 25%', 'Regularisation, active in training only'],
   MultiHeadAttention: ['Multi-head self-attention', '4 heads weigh all 100 days against each other'],
   Add: ['Residual add', 'Adds the GRU output back to the attention output'],
+  Cropping1D: ['Last price', 'Takes the last scaled close straight from the input'],
   LayerNormalization: ['Layer normalization', 'Keeps activations stable'],
   Dense: ['Dense', 'Turns the summary into 30 days × 3 numbers'],
-  Reshape: ['Output', 'Low (Q10), expected (Q50) and high (Q90) for each day'],
+  Reshape: ['Change per day', 'Low (Q10), expected (Q50) and high (Q90) change for each day'],
 }
+/** The last layer is an Add too: it puts the predicted change on top of the last price. */
+const OUTPUT: [string, string] = ['Output', 'Last price plus change: low, expected and high for each day']
 
 type Data = { inner: Explanation; forecast: Prediction }
 
@@ -55,6 +58,8 @@ function Steps({ inner, forecast }: Data) {
   const count = closes.length
   const share = closes.map((_, day) => attention.reduce((sum, head) => sum + head[day], 0) / attention.length)
   const peak = argMax(share)
+  // No day in any head gets even twice its equal share.
+  const even = Math.max(...attention.flat()) * count < 2
   const [picked, setPicked] = useState<number | null>(null)
   const day = picked ?? peak
   const name = (i: number) =>
@@ -145,8 +150,12 @@ function Steps({ inner, forecast }: Data) {
 
       <Step
         number={3}
-        title="Attention: focus on the days that matter"
-        note={`Four heads compare all 100 days at once and share out 100% of their attention. For ${ticker} the most goes to ${name(peak)}. This shows where the model looks, not why the price moves.`}
+        title={even ? 'Attention: look at all days at once' : 'Attention: focus on the days that matter'}
+        note={`Four heads compare all 100 days at once and share out 100% of their attention. ${
+          even
+            ? `For ${ticker} every day gets almost the same share, so this step works like an average over the whole period.`
+            : `For ${ticker} the most goes to ${name(peak)}. This shows where the model looks, not why the price moves.`
+        }`}
         math={
           <Formula
             rule="attention = softmax(query × key ÷ √16)"
@@ -167,12 +176,12 @@ function Steps({ inner, forecast }: Data) {
       <Step
         number={4}
         title="Second GRU and dense layer: make the forecast"
-        note="A second GRU reads the attended days and ends with 64 summary numbers. Each is multiplied by a trained weight. Bars above the line push the day-30 expected price up, bars below push it down."
+        note="A second GRU reads the attended days and ends with 64 summary numbers. Each is multiplied by a trained weight. Together they give the change from the last price: bars above the line push the day-30 expected price up, bars below push it down."
         math={
           <Formula
-            rule="output = sum of (summary × weight) + bias"
-            lines={[`${num(pushUp, 4)} − ${num(-pushDown, 4)} + (${num(dense.bias, 4)})`]}
-            result={num(pushUp + pushDown + dense.bias, 4)}
+            rule="output = last price + sum of (summary × weight) + bias"
+            lines={[`${num(dense.last, 4)} + ${num(pushUp, 4)} − ${num(-pushDown, 4)} + (${num(dense.bias, 4)})`]}
+            result={num(dense.last + pushUp + pushDown + dense.bias, 4)}
             after="Day 30, expected, still on the 0 to 1 scale."
           />
         }
@@ -183,7 +192,7 @@ function Steps({ inner, forecast }: Data) {
       <Step
         number={5}
         title="Turn the output back into money"
-        note="The same layer gives a low and a high number too. Past forecasts were too confident, so those two are moved apart by the amount that made the range hold in testing. Then step 1 is reversed."
+        note="The same layer gives a low and a high number too. Those two are moved apart by the small amount that made the range hold in testing. Then step 1 is reversed."
         math={
           <Formula
             rule="price = scaled × (highest − lowest) + lowest"
@@ -350,8 +359,9 @@ function Architecture({ info }: { info: ModelInfo }) {
       note={`${info.parameters.toLocaleString('en-US')} trained weights, read from the loaded model. Training penalises a wrong low, expected or high number differently (pinball loss), which is how it learns a range instead of a single price.`}
     >
       <ol>
-        {info.layers.map((layer) => {
-          const [name, purpose] = LAYERS[layer.type] ?? [layer.type, '']
+        {info.layers.map((layer, i) => {
+          const output = i === info.layers.length - 1 && layer.type === 'Add'
+          const [name, purpose] = output ? OUTPUT : (LAYERS[layer.type] ?? [layer.type, ''])
           const minor = layer.type === 'Dropout'
           return (
             <li key={layer.name} className="relative border-l-2 pb-4 pl-5 last:border-transparent last:pb-0">

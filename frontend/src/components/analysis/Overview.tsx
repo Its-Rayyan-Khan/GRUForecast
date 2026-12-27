@@ -61,10 +61,8 @@ export function Headline({ scope, period }: { scope: Scope; period: [string, str
           <p className="mt-3 max-w-[62ch] text-muted">
             Accuracy is 100% minus the average error over all 30 forecast days. Every score on this page is calculated from the
             models’ own forecasts of days that none of them had seen.
-            {rank > 0 &&
-              ` Here all six methods are within ${spread.toFixed(1)} points of each other${
-                place(models, metric('precision'), 'hybrid') === 0 ? ', and the hybrid model stands out by its reliable rise calls' : ''
-              }.`}
+{' '}
+            The race is close: all {models.length} methods are within {spread.toFixed(1)} points of each other.
           </p>
         </div>
         <Ladder scope={scope} />
@@ -100,7 +98,7 @@ function Ladder({ scope }: { scope: Scope }) {
                 style={{ left: `${((m.scores.accuracy! - floor) / (Math.ceil(top) - floor)) * 100}%`, background: TESTED[m.id].color }}
               />
             </span>
-            <span className="text-right tabular-nums">{m.scores.accuracy!.toFixed(1)}%</span>
+            <span className="text-right tabular-nums">{m.scores.accuracy!.toFixed(2)}%</span>
           </li>
         ))}
       </ul>

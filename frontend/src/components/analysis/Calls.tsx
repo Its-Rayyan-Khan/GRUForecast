@@ -83,8 +83,8 @@ export function Calls({ scope }: { scope: Scope }) {
       <p className="mt-6 max-w-[90ch] text-sm text-muted">
         The price really rose in {scope.rose_percent.toFixed(1)}% of these forecasts, so always saying “
         {scope.rose_percent > 50 ? 'rise' : 'fall'}” would be right in {Math.max(scope.rose_percent, 100 - scope.rose_percent).toFixed(1)}%. The hybrid model is careful: it calls a rise less
-        often than the GRU, LSTM and KNN, which makes its rise calls more reliable ({byId(models, 'hybrid').scores.precision!.toFixed(0)}% right)
-        but also means that it misses some rises.
+        often than the GRU, LSTM and KNN, so it misses some rises. When it did call one, it was right{' '}
+        {byId(models, 'hybrid').scores.precision!.toFixed(1)}% of the time.
       </p>
     </Card>
   )

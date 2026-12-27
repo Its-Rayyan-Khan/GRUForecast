@@ -64,11 +64,10 @@ function Position({ p, reasons, stats }: { p: Prediction; reasons: Reasons; stat
         </p>
       </div>
       <p className="mt-4 text-muted">
-        At {cash(p.current_price)}, {p.ticker} is {Math.round(position)}% of the way from its low to its high over the last {days} trading days. This is the strongest influence on the model:{' '}
-        {usual === 'up' && 'from low in a range, it usually expects a recovery.'}
-        {usual === 'down' && 'from high in a range, it usually expects the price to slip back.'}
-        {usual === 'mixed' && 'from here it has no strong habit, so smaller signals decide.'}
-        {usual === null && 'it leans up from low in a range and down from high in one.'}
+        At {cash(p.current_price)}, {p.ticker} is {Math.round(position)}% of the way from its low to its high over the last {days} trading days.{' '}
+        {usual === 'up' && 'From such a place, the model usually expects a rise.'}
+        {usual === 'down' && 'From such a place, the model usually expects a fall.'}
+        {usual === 'mixed' && 'From such a place, the model has no strong habit.'}
         {(usual === 'up' || usual === 'down') && direction !== usual && ' This forecast does not follow that habit.'}
       </p>
       {past && (
@@ -118,8 +117,8 @@ function Periods({ p, reasons }: { p: Prediction; reasons: Reasons }) {
       </ul>
       <p className="mt-4 text-muted">
         {largest < 0.1
-          ? 'No single month matters much here. The forecast comes almost entirely from where the price sits in its range.'
-          : `${when(reasons.periods[main], main)} counts most. The price moved ${percent(reasons.periods[main].price_change_percent)} in that time, and its swings ${effects[main] > 0 ? 'lift' : 'lower'} the forecast by ${largest.toFixed(2)} points. The rest comes mainly from where the price sits in its range.`}
+          ? 'No single month matters much here. The forecast comes from the overall course of the price.'
+          : `${when(reasons.periods[main], main)} counts most. The price moved ${percent(reasons.periods[main].price_change_percent)} in that time, and its swings ${effects[main] > 0 ? 'lift' : 'lower'} the forecast by ${largest.toFixed(2)} points. The rest comes from the overall course of the price.`}
       </p>
     </Reason>
   )

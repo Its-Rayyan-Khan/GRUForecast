@@ -1,8 +1,12 @@
 """
-Train the hybrid model and its neural baselines on the same data (report Algorithm 1).
+Train the hybrid model and its neural baselines.
 
 One global model per architecture, per-ticker Min-Max scaling, 100-day inputs, 30-day
 targets, Adam. The split is by date, so nothing from the validation or test period is seen.
+
+The hybrid model learns from every saved stock and also from each window turned upside down,
+so that a rising training period does not teach it to always expect a rise. The baselines
+use the training stocks as they are.
 
 Usage: python train_model.py lstm gru   (then python evaluate_model.py)
 """
@@ -10,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -17,7 +22,7 @@ from tensorflow import keras
 
 from data_providers.local_csv import LocalDataProvider
 from data_providers.ticker_universe import TRAINING_TICKERS
-from models.dataset import HORIZON, between, build_windows
+from models.dataset import HORIZON, Windows, between, build_windows
 from models.networks import build_gru, build_hybrid, build_lstm
 from models.quantiles import quantile_loss
 
@@ -28,6 +33,42 @@ NETWORKS = {
     "lstm": (build_lstm, "mse", "lstm_model"),
     "gru": (build_gru, "mse", "gru_model"),
 }
+HYBRID_SEED, HYBRID_WINDOWS = 2, 20_000
+
+
+def mirrored(windows: Windows) -> tuple[Windows, np.ndarray]:
+    """The windows followed by their upside-down copies, and the price range relative to the price."""
+    flipped = replace(windows, inputs=1 - windows.inputs, targets=1 - windows.targets)
+    both = Windows(
+        *(np.concatenate([getattr(w, f) for w in (windows, flipped)]) for f in Windows.__dataclass_fields__)
+    )
+    relative = (windows.span / windows.prices(windows.inputs[:, [-1]]))[:, 0]
+    return both, np.concatenate([relative, relative])
+
+
+def train_hybrid(train: Windows, val: Windows, epochs: int) -> tuple[keras.Model, dict, int]:
+    keras.utils.set_random_seed(HYBRID_SEED)
+    (train, weight), (val, val_weight) = mirrored(train), mirrored(val)
+    chosen = np.random.default_rng(HYBRID_SEED).permutation(len(train.inputs))[:HYBRID_WINDOWS]
+    train, weight = train.select(chosen), weight[chosen]
+    model = build_hybrid()
+    model.compile(optimizer=keras.optimizers.Adam(3e-4), loss=quantile_loss)
+    # quantile_loss returns one number per batch, so the weights only scale each batch by its
+    # average; they do not weigh single windows.
+    history = model.fit(
+        train.inputs[..., None],
+        train.targets,
+        sample_weight=weight / weight.mean(),
+        validation_data=(val.inputs[..., None], val.targets, val_weight / val_weight.mean()),
+        epochs=min(epochs, 14),
+        batch_size=64,
+        callbacks=[
+            keras.callbacks.ReduceLROnPlateau(factor=0.5, patience=2, min_lr=1e-5),
+            keras.callbacks.EarlyStopping(patience=5, restore_best_weights=True),
+        ],
+        verbose=2,
+    ).history
+    return model, history, len(train.inputs)
 
 
 def main() -> None:
@@ -47,13 +88,43 @@ def main() -> None:
     train = windows.select(between(windows, None, VALIDATION_START))
     val = windows.select(between(windows, VALIDATION_START, TEST_START))
     print(f"{len(tickers)} tickers, {len(train.inputs)} training, {len(val.inputs)} validation windows")
+
+    def save(name: str, model: keras.Model, history: dict, used: list[str], count: int) -> None:
+        build, _, filename = NETWORKS[name]
+        clean = build()  # without optimizer state, a third of the file size
+        clean.set_weights(model.get_weights())
+        clean.save(args.output / f"{filename}.keras")
+        (args.output / f"training_{name}.json").write_text(
+            json.dumps(
+                {
+                    "parameters": clean.count_params(),
+                    "tickers": used,
+                    "windows": count,
+                    "train_until": VALIDATION_START,
+                    "loss": [round(v, 5) for v in history["loss"]],
+                    "val_loss": [round(v, 5) for v in history["val_loss"]],
+                }
+            )
+            + "\n"
+        )
+        print(f"{name}: best validation loss {min(history['val_loss']):.5f}")
+
     args.output.mkdir(parents=True, exist_ok=True)
 
     library = np.concatenate([train.inputs, train.targets], axis=1)[::7]
     np.save(args.output / "knn_library.npy", library.astype(np.float16))
 
     for name in args.networks:
-        build, loss, filename = NETWORKS[name]
+        if name == "hybrid":
+            every = build_windows(provider, provider.tickers, args.stride)
+            model, history, count = train_hybrid(
+                every.select(between(every, None, VALIDATION_START)),
+                every.select(between(every, VALIDATION_START, TEST_START)),
+                args.epochs,
+            )
+            save(name, model, history, provider.tickers, count)
+            continue
+        build, loss, _ = NETWORKS[name]
         model = build()
         model.compile(optimizer=keras.optimizers.Adam(1e-3), loss=loss)
         days = 1 if model.output_shape[1] == 1 else HORIZON
@@ -69,23 +140,7 @@ def main() -> None:
             ],
             verbose=2,
         ).history
-        clean = build()  # without optimizer state, a third of the file size
-        clean.set_weights(model.get_weights())
-        clean.save(args.output / f"{filename}.keras")
-        (args.output / f"training_{name}.json").write_text(
-            json.dumps(
-                {
-                    "parameters": clean.count_params(),
-                    "tickers": tickers,
-                    "windows": len(train.inputs),
-                    "train_until": VALIDATION_START,
-                    "loss": [round(v, 5) for v in history["loss"]],
-                    "val_loss": [round(v, 5) for v in history["val_loss"]],
-                }
-            )
-            + "\n"
-        )
-        print(f"{name}: best validation loss {min(history['val_loss']):.5f}")
+        save(name, model, history, tickers, len(train.inputs))
 
 
 if __name__ == "__main__":

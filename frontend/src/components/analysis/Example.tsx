@@ -8,7 +8,7 @@ import { COMPANIES } from '@/lib/companies'
 import { money, percent, shortDate } from '@/lib/format'
 
 const STEPS = [
-  { title: 'Learn', text: 'The networks and KNN learn only from prices before the test. The hybrid model stops at 21 January 2026, the other three at 30 June 2025.' },
+  { title: 'Learn', text: 'The networks and KNN learn only from prices before the test. All stop at 30 June 2025. The hybrid model’s design was chosen on July 2025 to April 2026.' },
   { title: 'Adjust the range', text: 'From 22 January to 30 April 2026 the width of the price range is set. The forecasts themselves do not change.' },
   { title: 'Forecast', text: 'From May 2026, every third trading day, each model gets the same 100 closes of each stock and forecasts the next 30.' },
   { title: 'Score', text: 'When the 30 days have passed, the forecast is compared with the real closes. No forecast is left out.' },
