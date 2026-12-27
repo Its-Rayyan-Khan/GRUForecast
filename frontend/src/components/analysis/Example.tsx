@@ -1,9 +1,10 @@
 import { useState } from 'react'
 
 import { Lines } from '@/components/analysis/Lines'
-import { Dot, Pill } from '@/components/analysis/parts'
+import { Dot } from '@/components/analysis/parts'
 import { Card } from '@/components/ui/card'
 import { TESTED, TESTED_IDS, type Analysis } from '@/lib/analysis'
+import { COMPANIES } from '@/lib/companies'
 import { money, percent, shortDate } from '@/lib/format'
 
 const STEPS = [
@@ -43,13 +44,21 @@ export function Example({ examples, average }: { examples: Analysis['examples'];
         These are the last forecasts of the test. The page opens on the most typical one, where the hybrid model’s error is nearest
         to its average. The last known close was {money(last)}, and after 30 trading days the price was {money(real)}.
       </p>
-      <div className="mb-5 flex flex-wrap gap-1.5">
-        {examples.map((e) => (
-          <Pill key={e.ticker} on={e.ticker === ticker} onClick={() => setTicker(e.ticker)}>
-            {e.ticker}
-          </Pill>
-        ))}
-      </div>
+      <label className="mb-5 flex flex-wrap items-center gap-3 text-sm font-medium">
+        Stock
+        <select
+          value={ticker}
+          onChange={(event) => setTicker(event.target.value)}
+          className="h-10 rounded-lg border bg-page px-3 text-sm text-ink"
+        >
+          {examples.map((e) => (
+            <option key={e.ticker} value={e.ticker}>
+              {COMPANIES[e.ticker] ? `${e.ticker}, ${COMPANIES[e.ticker]}` : e.ticker}
+            </option>
+          ))}
+        </select>
+        <span className="font-normal text-muted">Any of the {examples.length} stocks</span>
+      </label>
       <div className="grid grid-cols-1 gap-x-10 gap-y-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
         <Lines
           label={`Forecast paths of every model for ${ticker} against the real price.`}

@@ -16,7 +16,6 @@ export function Headline({ scope, period }: { scope: Scope; period: [string, str
   const rank = place(models, metric('accuracy'), 'hybrid')
   const all = models.map((m) => m.scores.accuracy!)
   const spread = Math.max(...all) - Math.min(...all)
-  const which = scope.stocks === 7 ? 'the 7 main stocks' : `all ${scope.stocks} stocks`
   const run = trading.strategies.find((s) => s.id === 'hybrid')!
   const hold = trading.strategies.find((s) => s.id === 'hold')!
 
@@ -56,7 +55,7 @@ export function Headline({ scope, period }: { scope: Scope; period: [string, str
             {scope.forecasts.toLocaleString('en-US')} forecasts, {shortDate(period[0])} to {shortDate(period[1])}, {period[1].slice(0, 4)}
           </p>
           <h1 className="mt-2 max-w-[22ch] text-3xl font-semibold tracking-tight text-balance sm:text-4xl">
-            {accuracy.toFixed(1)}% accurate on {which}
+            {accuracy.toFixed(1)}% accurate on all {scope.stocks} stocks
             {rank === 0 && ', ahead of every other model'}
           </h1>
           <p className="mt-3 max-w-[62ch] text-muted">
@@ -141,7 +140,7 @@ export function Improvement({ scope }: { scope: Scope }) {
   const strongest = 25
   return (
     <Card
-      title={`How much better is the hybrid model? Ahead in ${ahead} of ${cells.length} comparisons`}
+      title={`How does the hybrid model compare? Ahead in ${ahead} of ${cells.length} comparisons`}
       note="Each cell compares the hybrid model with the model above it. Blue and + means that the hybrid model is better by that much, orange and − that it is worse."
     >
       <div className="overflow-x-auto">

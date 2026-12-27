@@ -157,14 +157,14 @@ function Tested({ data }: { data: ModelStats['backtest'] }) {
     >
       <div className="grid grid-cols-1 gap-x-10 gap-y-8 lg:grid-cols-3">
         <Ranking
-          title="Average error, all stocks (lower is better)"
+          title="Average error over all 30 days (lower is better)"
           rows={ranked.map((m) => ({ id: m.id, name: m.name, value: m.mape, text: `${m.mape.toFixed(2)}%` }))}
         />
         <Ranking
-          title="Average error, the 7 main stocks"
+          title="Average error after 30 days"
           rows={[...data.models]
-            .sort((a, b) => a.main_mape - b.main_mape)
-            .map((m) => ({ id: m.id, name: m.name, value: m.main_mape, text: `${m.main_mape.toFixed(2)}%` }))}
+            .sort((a, b) => a.horizons[29] - b.horizons[29])
+            .map((m) => ({ id: m.id, name: m.name, value: m.horizons[29], text: `${m.horizons[29].toFixed(2)}%` }))}
         />
         <Ranking
           title="Rise or fall called correctly after 30 days"
@@ -227,12 +227,12 @@ function Tested({ data }: { data: ModelStats['backtest'] }) {
       <h3 className="mt-10 mb-3 text-sm font-medium">All figures</h3>
       <DataTable
         caption="Test results per model"
-        head={['Model', 'Error', 'Error, 7 main stocks', 'Direction right', 'Parameters', 'Time per forecast', 'Gives a range']}
+        head={['Model', 'Error', 'Error after 30 days', 'Direction right', 'Parameters', 'Time per forecast', 'Gives a range']}
         highlight={ranked.findIndex((m) => m.id === 'hybrid')}
         rows={ranked.map((m) => [
           m.name,
           `${m.mape.toFixed(2)}%`,
-          `${m.main_mape.toFixed(2)}%`,
+          `${m.horizons[29].toFixed(2)}%`,
           m.direction_percent != null ? `${m.direction_percent.toFixed(1)}%` : '–',
           m.parameters?.toLocaleString('en-US') ?? '–',
           m.inference_ms != null ? `${m.inference_ms} ms` : '–',

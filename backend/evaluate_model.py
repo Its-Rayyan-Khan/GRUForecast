@@ -221,7 +221,7 @@ def analyse(provider, fit, test, scaled, scaled_fit, raw, widening) -> dict:
         }
 
     everything = np.ones(len(test.start), dtype=bool)
-    examples = [np.flatnonzero(test.ticker == ticker)[-1] for ticker in MAIN_TICKERS]
+    examples = [np.flatnonzero(test.ticker == ticker)[-1] for ticker in provider.tickers]
     return rounded(
         {
             "period": [str(test.start.min())[:10], str(test.end.max())[:10]],
@@ -248,7 +248,7 @@ def analyse(provider, fit, test, scaled, scaled_fit, raw, widening) -> dict:
                     "actual": actual[row],
                     "expected": {name: path[row] for name, path in prices.items()},
                 }
-                for ticker, row in zip(MAIN_TICKERS, examples)
+                for ticker, row in zip(provider.tickers, examples)
             ],
         }
     )

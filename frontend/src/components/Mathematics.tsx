@@ -4,6 +4,7 @@ import { Equation } from '@/components/Equation'
 import { Card } from '@/components/ui/card'
 import type { ModelStats } from '@/lib/api'
 import { brackets, guessed, n, o, over, root, sub, subsup, sum, sup, tilde, v, word } from '@/lib/math'
+import { compareErrors } from '@/lib/analysis'
 import { MODELS } from '@/lib/models'
 
 type Step = { title: string; label: string; formula: string; text: string }
@@ -229,15 +230,14 @@ export function Mathematics({ stats }: { stats: ModelStats | null }) {
         ) : (
           <p className="text-muted">{note}</p>
         )}
-        {tested && hybrid && (
+        {stats && tested && hybrid && (
           <div className="rounded-xl border p-4 text-sm">
-            <h3 className="font-medium">Its result on the 7 main stocks</h3>
-            <p className="mt-2 text-3xl font-semibold tracking-tight tabular-nums">{(100 - tested.main_mape).toFixed(2)}%</p>
-            <p className="text-muted">accuracy = 100% − {tested.main_mape.toFixed(2)}% average error</p>
+            <h3 className="font-medium">Its result on all {stats.backtest.tickers} stocks</h3>
+            <p className="mt-2 text-3xl font-semibold tracking-tight tabular-nums">{(100 - tested.mape).toFixed(2)}%</p>
+            <p className="text-muted">accuracy = 100% − {tested.mape.toFixed(2)}% average error</p>
             {id !== 'hybrid' && (
               <p className="mt-3">
-                The hybrid model has {((1 - hybrid.main_mape / tested.main_mape) * 100).toFixed(1)}% less error: 1 − {hybrid.main_mape.toFixed(2)} ÷{' '}
-                {tested.main_mape.toFixed(2)}.
+                The hybrid model’s average error is {hybrid.mape.toFixed(2)}%, {compareErrors(hybrid.mape, tested.mape)}.
               </p>
             )}
           </div>

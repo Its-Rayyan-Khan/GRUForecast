@@ -3,7 +3,6 @@ import { abs, brackets, guess, mean, n, o, over, real, root, sub, sum, sup, v, w
 import { MODELS } from '@/lib/models'
 
 export type TestedId = ModelId | 'naive'
-export type ScopeId = 'main' | 'all'
 
 export type Totals = {
   prices: number
@@ -69,7 +68,7 @@ export type Scope = {
 
 export type Analysis = {
   period: [string, string]
-  scopes: Record<ScopeId, Scope>
+  scopes: { all: Scope }
   stocks: Record<string, Record<TestedId, number>>
   regimes: { names: string[]; transition: number[][]; return_percent: number[]; volatility_percent: number[] }
   examples: {
@@ -236,6 +235,12 @@ export const lead = (hybrid: number, other: number, higher: boolean) =>
   higher ? (hybrid / other - 1) * 100 : (1 - hybrid / other) * 100
 
 export const byId = (models: Scored[], id: TestedId) => models.find((m) => m.id === id)!
+
+/** The same as a phrase, for average errors: "1.1% lower than its own". */
+export const compareErrors = (hybrid: number, other: number) => {
+  const size = Math.abs(lead(hybrid, other, false)).toFixed(1)
+  return Number(size) === 0 ? 'the same' : `${size}% ${hybrid < other ? 'lower' : 'higher'}`
+}
 
 /** 0 for the best model. Models without the score come last. */
 export function place(models: Scored[], metric: Metric, id: TestedId) {

@@ -6,8 +6,6 @@ import { Card } from '@/components/ui/card'
 import { AXIS } from '@/lib/chart'
 import { TESTED, type Analysis, type TestedId } from '@/lib/analysis'
 
-const MAIN = ['NVDA', 'META', 'GOOGL', 'AMZN', 'INTC', 'AMD', 'TSLA']
-
 export function StockMap({ stocks }: { stocks: Analysis['stocks'] }) {
   const [rival, setRival] = useState<TestedId>('gru')
   const points = Object.entries(stocks).map(([ticker, errors]) => ({ ticker, x: errors[rival], y: errors.hybrid }))
@@ -16,12 +14,11 @@ export function StockMap({ stocks }: { stocks: Analysis['stocks'] }) {
   const other = [...points].sort((a, b) => a.x - a.y - (b.x - b.y))[0]
   const top = Math.ceil(Math.max(...Object.values(stocks).flatMap((s) => Object.values(s))) / 4) * 4
   const ticks = Array.from({ length: top / 4 + 1 }, (_, i) => i * 4)
-  const main = points.filter((p) => MAIN.includes(p.ticker))
-  const rest = points.filter((p) => !MAIN.includes(p.ticker))
+  const rest = points.filter((p) => p.y >= p.x)
   return (
     <Card
       title={`Stock by stock: closer than the ${TESTED[rival].name === 'No change' ? '“no change” rule' : TESTED[rival].name} on ${closer.length} of ${points.length} stocks`}
-      note="Each dot is one stock, placed by the average error of both models. Below the diagonal line the hybrid model is closer. Blue dots are the 7 main stocks."
+      note="Each dot is one stock, placed by the average error of both models. Blue dots below the diagonal line are stocks where the hybrid model is closer."
     >
       <ModelPills value={rival} onChange={setRival} />
       <div className="mt-4 grid grid-cols-1 gap-x-10 gap-y-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,1fr)]">
@@ -45,7 +42,7 @@ export function StockMap({ stocks }: { stocks: Analysis['stocks'] }) {
                 }}
               />
               <Scatter data={rest} fill="var(--muted)" fillOpacity={0.55} stroke="var(--surface)" isAnimationActive={false} />
-              <Scatter data={main} fill="var(--series)" stroke="var(--surface)" isAnimationActive={false} label={{ dataKey: 'ticker', position: 'bottom', fill: 'var(--ink)', fontSize: 12 }} />
+              <Scatter data={closer} fill="var(--series)" stroke="var(--surface)" isAnimationActive={false} />
             </ScatterChart>
           </ResponsiveContainer>
         </div>

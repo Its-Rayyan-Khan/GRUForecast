@@ -93,7 +93,10 @@ export function Trading({ scope }: { scope: Scope }) {
       </div>
       <p className="mt-4 max-w-[90ch] text-sm text-muted">
         This is one period of {dates.length} trading days. The hybrid model held stocks only {hybrid.invested_percent.toFixed(0)}% of the time,
-        so in a strong rally it would earn less than buying and holding. Past results do not promise future ones.
+        {hybrid.return_percent < hold.return_percent
+          ? ` so it took less risk, but earned less than buying and holding (${percent(hold.return_percent)}) while prices rose.`
+          : ' so in a strong rally it would earn less than buying and holding.'}{' '}
+        Past results do not promise future ones.
       </p>
     </Card>
   )

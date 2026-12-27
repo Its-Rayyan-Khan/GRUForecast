@@ -84,9 +84,9 @@ All models made the same 3,645 forecasts for 81 stocks, from May to December 202
 - **What only it offers:** a range. The 80% range held the real price 84.3% of the time.
 - **Where it does not win:** over all 81 stocks, no model beats repeating the last price. Always saying "rise" would be right 54.6% of the time, so there the direction calls add little.
 
-![Analysis page: 90.9% accuracy on the seven main stocks, compared with every other model](docs/images/analysis.png)
+![Analysis page: accuracy on all 81 stocks, compared with every other model](docs/images/analysis.png)
 
-![Why hybrid page: how much smaller the hybrid model's error is than each other model's](docs/images/why-hybrid.png)
+![Why hybrid page: how often each model's rise calls came true, over all 81 stocks](docs/images/why-hybrid.png)
 
 The gaps are small and one test period cannot settle the order. The project report of April 2026 gives a MAPE of 4.57%, from an easier validation. The guide explains the difference in chapter 10.
 

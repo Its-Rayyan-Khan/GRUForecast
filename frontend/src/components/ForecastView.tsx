@@ -2,7 +2,8 @@ import { useCallback, useState } from 'react'
 import { ArrowDown, ArrowUp, Download, Info, Minus } from 'lucide-react'
 
 import { FanChart } from '@/components/FanChart'
-import { ChanceBar, Change, DataTable, ErrorNote, HorizonPicker, StockPicker } from '@/components/shared'
+import { DayTable, HistoryTable } from '@/components/ForecastTables'
+import { ChanceBar, ErrorNote, HorizonPicker, StockPicker } from '@/components/shared'
 import { ReasonsSection } from '@/components/ReasonsSection'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -16,7 +17,6 @@ import { OUTLOOK } from '@/lib/outlook'
 import { cn } from '@/lib/utils'
 
 const STAKE = 1000
-const MONTHS_3 = 63 // trading days
 
 function downloadCsv(p: Prediction) {
   const { q10, q50, q90 } = p.quantiles
@@ -67,15 +67,8 @@ function Result({ prediction: p, stale, stats }: ResultProps) {
   const { q10, q50, q90 } = p.quantiles
   const last = p.days_ahead - 1
   const cash = (value: number) => money(value, p.currency)
-  const change = (value: number) => (value / p.current_price - 1) * 100
   const { label, text, Icon } = OUTLOOK[p.outlook.direction]
   const right = stats?.backtest.direction.clear_correct_percent
-  const history = p.recent_prices.map((close, i) => {
-    const before = p.recent_prices[i - 1]
-    const ago = p.recent_prices.length - 1 - i
-    const day = p.recent_dates ? shortDate(p.recent_dates[i]) : ago ? `${plural(ago, 'day')} before` : 'Last close'
-    return [day, cash(close), before ? <Change key="change" value={(close / before - 1) * 100} /> : '–']
-  })
 
   return (
     <div className={stale ? 'space-y-5 opacity-50 transition-opacity' : 'space-y-5 transition-opacity'} aria-busy={stale}>
@@ -117,26 +110,10 @@ function Result({ prediction: p, stale, stats }: ResultProps) {
             <FanChart prediction={p} />
           </TabsContent>
           <TabsContent value="days">
-            <DataTable
-              className="max-h-[460px]"
-              caption={`Daily forecast for ${p.ticker}`}
-              head={['Day', 'If it falls', 'Change', 'Expected', 'Change ', 'If it rises', 'Change  ']}
-              rows={q50.map((expected, i) => [
-                p.forecast_dates ? `${i + 1} · ${shortDate(p.forecast_dates[i])}` : i + 1,
-                ...[q10[i], expected, q90[i]].flatMap((value, k) => [
-                  cash(value),
-                  <Change key={k} value={change(value)} />,
-                ]),
-              ])}
-            />
+            <DayTable prediction={p} />
           </TabsContent>
           <TabsContent value="history">
-            <DataTable
-              className="max-h-[460px]"
-              caption={`${p.ticker} closing prices over the last 3 months`}
-              head={['Trading day', 'Close', 'Daily change']}
-              rows={history.slice(-MONTHS_3).reverse()}
-            />
+            <HistoryTable prediction={p} />
           </TabsContent>
         </Tabs>
       </Card>

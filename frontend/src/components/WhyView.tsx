@@ -1,66 +1,38 @@
 import type { ReactNode } from 'react'
 import { Check, Minus } from 'lucide-react'
-import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 
-import { LegendKey } from '@/components/shared'
+import { Lines } from '@/components/analysis/Lines'
+import { ErrorNote } from '@/components/shared'
 import { Card } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
-import type { ModelId, ModelStats, TestedModel } from '@/lib/api'
+import { byId, compareErrors, lead, TESTED, TESTED_IDS, type Analysis, type Scope, type ScoreId } from '@/lib/analysis'
+import { getAnalysis, type ModelId, type ModelStats, type TestedModel } from '@/lib/api'
 import { shortDate } from '@/lib/format'
 import { MODELS } from '@/lib/models'
+import { useLoad } from '@/lib/useLoad'
 
 const color = (id: TestedModel['id']) => (id === 'naive' ? 'var(--muted)' : MODELS[id].color)
 
 export function WhyView({ stats }: { stats: ModelStats | null }) {
-  if (!stats) return <Skeleton className="h-[640px]" />
+  const { data: analysis, error } = useLoad(getAnalysis, 'analysis')
+  if (error) return <ErrorNote>{error}</ErrorNote>
+  if (!stats || !analysis) return <Skeleton className="h-[640px]" />
   const { backtest } = stats
-  const { models, interval, direction, period } = backtest
-  const hybrid = models.find((m) => m.id === 'hybrid')!
-  const others = models.filter((m) => m.id !== 'hybrid').sort((a, b) => b.main_mape - a.main_mape)
-  const ahead = others.filter((m) => m.main_mape > hybrid.main_mape)
+  const { models, interval, direction } = backtest
+  const { all } = analysis.scopes
   const networks = models.filter((m) => m.parameters).sort((a, b) => a.parameters! - b.parameters!)
   const largest = networks[networks.length - 1].parameters!
-  const less = (m: TestedModel) => (1 - hybrid.main_mape / m.main_mape) * 100
-  const widest = Math.max(...others.map((m) => Math.abs(less(m))))
+  const score = (id: ScoreId) => (m: TestedModel) => byId(all.models, m.id).scores[id]
+  const trade = (key: 'sharpe' | 'drawdown_percent') => (m: TestedModel) =>
+    all.trading.strategies.find((s) => s.id === m.id)?.[key] ?? null
 
   return (
     <div className="space-y-5">
-      <Card>
-        <h1 className="max-w-[24ch] text-3xl font-semibold tracking-tight text-balance sm:text-4xl">
-          {ahead.length === others.length
-            ? 'Across the 7 main stocks, the hybrid model is the most accurate'
-            : `Across the 7 main stocks, the hybrid model beats ${ahead.length} of ${others.length} other methods`}
-        </h1>
-        <p className="mt-3 max-w-[70ch] text-muted">
-          Its forecasts missed the real price by {hybrid.main_mape.toFixed(1)}% on average. The bars show how much
-          smaller that error is than each other method’s, tested from {shortDate(period[0])} to {shortDate(period[1])} on
-          prices no model had seen.
-        </p>
-        <ul className="mt-8 space-y-5">
-          {others.map((m) => (
-            <li key={m.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 gap-y-2 sm:grid-cols-[250px_minmax(0,1fr)_150px] sm:items-center">
-              <span>
-                vs {m.name}
-                <span className="block text-sm text-muted">
-                  missed by {m.main_mape.toFixed(1)}%
-                  {m.hybrid_closer_percent != null && `, hybrid closer in ${Math.round(m.hybrid_closer_percent)}% of forecasts`}
-                </span>
-              </span>
-              <span className="order-last col-span-2 h-3 rounded-full bg-raised sm:order-none sm:col-span-1">
-                <span
-                  className="block h-full rounded-full bg-series"
-                  style={{ width: `${(Math.max(less(m), 0) / widest) * 100}%` }}
-                />
-              </span>
-              <span className="text-right text-lg font-semibold whitespace-nowrap tabular-nums">
-                {Math.abs(less(m)).toFixed(1)}% {less(m) >= 0 ? 'less' : 'more'} error
-              </span>
-            </li>
-          ))}
-        </ul>
-      </Card>
+      <RiseCalls scope={all} period={analysis.period} />
 
       <Design />
+
+      <ErrorGaps models={models} />
 
       <Horizon models={models} />
 
@@ -103,29 +75,107 @@ export function WhyView({ stats }: { stats: ModelStats | null }) {
         </Card>
       </div>
 
-      <StockGrid models={[hybrid, ...models.filter((m) => m.id !== 'hybrid')]} />
+      <StockGrid stocks={analysis.stocks} />
 
-      <Card title="Scoreboard" note="The winner in every test we ran, including those the hybrid model does not win.">
+      <Card title="Scoreboard" note={`Results on all ${all.stocks} stocks, including the tests that the hybrid model does not win.`}>
         <ul className="divide-y">
-          <Score test="Error on the 7 main stocks" models={models} value={(m) => m.main_mape} unit="%" />
-          <Score test="Rise or fall right, 7 main stocks" models={models} value={(m) => m.main_direction_percent} unit="%" higher />
-          <Score test={`Error on all ${backtest.tickers} stocks`} models={models} value={(m) => m.mape} unit="%" />
+          <Score test="Rise calls that came true" models={models} value={score('precision')} unit="%" higher />
+          <Score test="Rises and falls found, balanced" models={models} value={score('balanced')} unit="%" higher />
+          <Score test="Smallest setback in the trading test" models={models} value={trade('drawdown_percent')} unit="%" higher />
+          <Score test="Return for the risk taken (Sharpe)" models={models} value={trade('sharpe')} higher />
           <Score
-            test={`Rise or fall right, all ${backtest.tickers} stocks`}
+            test="Rise or fall called right"
             models={models}
             value={(m) => m.direction_percent}
             unit="%"
             higher
             extra={`Always saying “rise” scores ${direction.rose_percent}%.`}
           />
+          <Score test="Average error over all 30 days" models={models} value={(m) => m.mape} unit="%" />
+          <Score test="Average error after 30 days" models={models} value={(m) => m.horizons[29]} unit="%" />
           <Score test="Smallest neural network" models={models} value={(m) => m.parameters} />
         </ul>
         <p className="mt-5 max-w-[80ch] text-sm text-muted">
           The gaps are small, and the test periods overlap, so another year could rank the models differently. The hybrid
-          model also learned from more recent prices (to January 2026) than the GRU, LSTM and KNN (to June 2025), so part of its lead may come from that and not from its design.
+          model also learned from more recent prices (to January 2026) than the GRU, LSTM and KNN (to June 2025), so part of the differences may come from that and not from its design.
         </p>
       </Card>
     </div>
+  )
+}
+
+/** How often a rise call came true, against always saying "rise". */
+function RiseCalls({ scope, period }: { scope: Scope; period: [string, string] }) {
+  const value = (id: TestedModel['id']) => byId(scope.models, id).scores.precision!
+  const ranked = [...IDS].sort((a, b) => value(b) - value(a))
+  const hybrid = value('hybrid')
+  const rows = [
+    ...ranked.map((id) => ({ id, name: MODELS[id].name, value: value(id), color: MODELS[id].color })),
+    { id: 'always', name: 'Always saying “rise”', value: scope.rose_percent, color: 'var(--muted)' },
+  ]
+  return (
+    <Card>
+      <h1 className="max-w-[24ch] text-3xl font-semibold tracking-tight text-balance sm:text-4xl">
+        {ranked[0] === 'hybrid'
+          ? `Across all ${scope.stocks} stocks, its rise calls are the most reliable`
+          : `How reliable are its rise calls across all ${scope.stocks} stocks?`}
+      </h1>
+      <p className="mt-3 max-w-[70ch] text-muted">
+        When the hybrid model says that a price will be higher after 30 days, it is right {hybrid.toFixed(1)}% of the time.
+        This comes from {scope.forecasts.toLocaleString('en-US')} forecasts from {shortDate(period[0])} to{' '}
+        {shortDate(period[1])}, on prices no model had seen.
+      </p>
+      <ul className="mt-8 space-y-4">
+        {rows.map((r) => (
+          <li key={r.id} className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1.5 sm:grid-cols-[180px_minmax(0,1fr)_60px] ${r.id === 'hybrid' ? 'font-semibold' : ''}`}>
+            <span>{r.name}</span>
+            <span className="order-last col-span-2 h-3 rounded-full bg-raised sm:order-none sm:col-span-1">
+              <span className="block h-full rounded-full" style={{ width: `${r.value}%`, background: r.color }} />
+            </span>
+            <span className="text-right tabular-nums">{r.value.toFixed(1)}%</span>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  )
+}
+
+/** Average error against each other method: blue to the right is better, orange to the left is worse. */
+function ErrorGaps({ models }: { models: TestedModel[] }) {
+  const hybrid = models.find((m) => m.id === 'hybrid')!
+  const rows = models
+    .filter((m) => m.id !== 'hybrid')
+    .map((m) => ({ ...m, gain: lead(hybrid.mape, m.mape, false) }))
+    .sort((a, b) => b.gain - a.gain)
+  const widest = Math.max(...rows.map((m) => Math.abs(m.gain)))
+  const errors = models.map((m) => m.mape)
+  return (
+    <Card
+      title={`Average error: all ${models.length} methods are within ${(Math.max(...errors) - Math.min(...errors)).toFixed(1)} points`}
+      note={`The hybrid model misses the real price by ${hybrid.mape.toFixed(2)}% on average. Blue bars show how much lower its error is than the other method’s, orange bars how much higher.`}
+    >
+      <ul className="space-y-4">
+        {rows.map((m) => {
+          const size = (Math.abs(m.gain) / widest) * 50
+          return (
+            <li key={m.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1.5 sm:grid-cols-[180px_minmax(0,1fr)_120px]">
+              <span>
+                vs {m.name}
+                <span className="block text-sm text-muted">missed by {m.mape.toFixed(2)}%</span>
+              </span>
+              <span className="relative order-last col-span-2 h-3 rounded-full bg-raised sm:order-none sm:col-span-1">
+                <span
+                  className={`absolute inset-y-0 ${m.gain >= 0 ? 'rounded-r-full bg-series' : 'rounded-l-full bg-series-alt'}`}
+                  style={{ left: `${m.gain >= 0 ? 50 : 50 - size}%`, width: `${size}%` }}
+                />
+                <span className="absolute -inset-y-1 left-1/2 w-px bg-muted" />
+              </span>
+              <span className="text-right font-semibold whitespace-nowrap tabular-nums">{compareErrors(hybrid.mape, m.mape)}</span>
+            </li>
+          )
+        })}
+      </ul>
+    </Card>
   )
 }
 
@@ -206,104 +256,92 @@ function Design() {
   )
 }
 
+/** Error of every model minus that of repeating the last price, because the errors themselves nearly overlap. */
 function Horizon({ models }: { models: TestedModel[] }) {
-  const tested = IDS.map((id) => models.find((m) => m.id === id)!)
-  const points = tested[0].main_horizons.map((_, i) => ({
-    day: i + 1,
-    ...Object.fromEntries(tested.map((m) => [m.id, m.main_horizons[i]])),
-  }))
-  const [hybrid, ...rest] = tested
-  const lead = (i: number) => Math.min(...rest.map((m) => m.main_horizons[i])) - hybrid.main_horizons[i]
-  const [early, late] = [lead(4), lead(29)]
-  const firstLead = points.findIndex((_, i) => points.slice(i).every((_, k) => lead(i + k) > 0))
-  const title =
-    late > early && late > 0
-      ? 'Its lead grows the further ahead it looks'
-      : late > 0
-        ? 'It is the closest after 30 days'
-        : 'Error by forecast day'
-  const axis = { tick: { fill: 'var(--muted)', fontSize: 12 }, tickLine: false }
+  const at = (id: TestedModel['id']) => models.find((m) => m.id === id)!.horizons
+  const gap = (id: ModelId) => at(id).map((error, i) => error - at('naive')[i])
+  const hybrid = at('hybrid')
+  const learners = (['gru', 'lstm', 'knn'] as const).map(at)
+  const days = hybrid.map((_, i) => i)
+  const from = days.findIndex((i) => days.slice(i).every((k) => learners.every((errors) => hybrid[k] < errors[k])))
+  const [first, last] = [gap('hybrid')[0], gap('hybrid')[29]]
+  const signedPoints = (value: number) => `${value > 0 ? '+' : value < 0 ? '−' : ''}${Math.abs(value).toFixed(2)}`
+  const title = last < first ? 'It gets stronger the further ahead it looks' : 'Error by forecast day'
   return (
-    <Card title={title} note="Average error on the 7 main stocks for each day of the forecast. Lower is better.">
-      <div className="mb-4 flex flex-wrap gap-x-5 gap-y-2 text-sm text-muted">
-        {tested.map((m) => (
-          <LegendKey key={m.id} color={color(m.id)}>
-            {m.name}
-          </LegendKey>
-        ))}
-      </div>
-      <div className="h-[clamp(260px,40vh,380px)]" role="img" aria-label={`${title}. After 30 days: ${tested.map((m) => `${m.name} ${m.main_horizons[29].toFixed(1)}%`).join(', ')}.`}>
-        <ResponsiveContainer width="100%" height="100%">
-          <LineChart data={points} margin={{ top: 8, right: 16, bottom: 4, left: 0 }}>
-            <CartesianGrid vertical={false} stroke="var(--grid)" />
-            <XAxis dataKey="day" type="number" domain={[1, 30]} ticks={[1, 5, 10, 15, 20, 25, 30]} tickFormatter={(d: number) => `Day ${d}`} axisLine={{ stroke: 'var(--line)' }} {...axis} />
-            <YAxis width={44} tickFormatter={(v: number) => `${v}%`} axisLine={false} {...axis} />
-            <Tooltip
-              cursor={{ stroke: 'var(--muted)', strokeOpacity: 0.5 }}
-              content={({ active, payload, label }) =>
-                active && payload?.length ? (
-                  <div className="rounded-xl border bg-surface p-3 text-sm shadow-lg">
-                    <p className="mb-1.5 font-medium">Day {label}</p>
-                    {tested.map((m) => (
-                      <p key={m.id} className="flex justify-between gap-6 tabular-nums">
-                        <LegendKey color={color(m.id)}>{m.name}</LegendKey>
-                        {m.main_horizons[Number(label) - 1].toFixed(1)}%
-                      </p>
-                    ))}
-                  </div>
-                ) : null
-              }
-            />
-            {[...tested].reverse().map((m) => (
-              <Line key={m.id} dataKey={m.id} stroke={color(m.id)} strokeWidth={m.id === 'hybrid' ? 3 : 1.75} strokeLinecap="round" dot={false} activeDot={{ r: 4 }} isAnimationActive={false} />
-            ))}
-          </LineChart>
-        </ResponsiveContainer>
-      </div>
+    <Card
+      title={title}
+      note="Average error of each model minus the error of repeating the last price, in percentage points, for each forecast day. Lower is better."
+    >
+      <Lines
+        label={`${title}. After 30 days: ${IDS.map((id) => `${MODELS[id].name} ${signedPoints(gap(id)[29])}`).join(', ')} points.`}
+        x={days.map((i) => i + 1)}
+        ticks={[1, 5, 10, 15, 20, 25, 30]}
+        xText={(day) => `Day ${day}`}
+        yText={signedPoints}
+        tickText={(value) => signedPoints(value).replace(/0$/, '')}
+        reference={{ value: 0 }}
+        className="h-[clamp(260px,40vh,380px)]"
+        series={IDS.map((id) => ({ key: id, ...MODELS[id], values: gap(id), strong: id === 'hybrid' }))}
+      />
       <p className="mt-4 max-w-[90ch] text-muted">
-        {firstLead > 0 &&
-          `In the first ${firstLead} days it is slightly behind. From day ${firstLead + 1} on, no other model comes closer. `}
-        After 30 days the hybrid model misses by {hybrid.main_horizons[29].toFixed(1)}% and the next best model by{' '}
-        {(hybrid.main_horizons[29] + late).toFixed(1)}%.
+        On day 1 the hybrid model misses by {first.toFixed(2)} points more than repeating the last price, after 30 days by{' '}
+        {last.toFixed(2)}.{' '}
+        {from > 0 && `From day ${from + 1} on it is closer than the GRU, LSTM and KNN, and their gaps to the last price have grown by day 30.`}
       </p>
     </Card>
   )
 }
 
-function StockGrid({ models }: { models: TestedModel[] }) {
-  const stocks = Object.keys(models[0].main_stocks)
-  const best = (stock: string) => Math.min(...models.map((m) => m.main_stocks[stock]))
-  const wins = stocks.filter((s) => models[0].main_stocks[s] === best(s)).length
+function StockGrid({ stocks }: { stocks: Analysis['stocks'] }) {
+  const tickers = Object.keys(stocks)
+  const best = (stock: string) => Math.min(...Object.values(stocks[stock]))
+  const wins = TESTED_IDS.map((id) => ({ id, count: tickers.filter((s) => stocks[s][id] === best(s)).length })).sort(
+    (a, b) => b.count - a.count
+  )
+  const own = wins.find((w) => w.id === 'hybrid')!.count
   return (
     <Card
-      title={`Stock by stock: the hybrid model is the closest on ${wins} of ${stocks.length}`}
-      note="Average error for each stock. The highlighted number is the smallest in its row."
+      title={`Stock by stock: the hybrid model is the closest on ${own} of ${tickers.length}${wins[0].id === 'hybrid' && wins[1].count < own ? ', more than any other' : ''}`}
+      note="On how many stocks each method has the smallest average error. The table below shows every stock."
     >
-      <div className="overflow-x-auto">
-        <table className="w-full text-sm tabular-nums">
-          <caption className="sr-only">Average error per stock and model</caption>
-          <thead className="text-muted">
+      <ul className="grid gap-x-10 gap-y-3 md:grid-cols-2">
+        {wins.map((w) => (
+          <li key={w.id} className={`text-sm ${w.id === 'hybrid' ? 'font-semibold' : ''}`}>
+            <span className="flex justify-between gap-3">
+              {TESTED[w.id].name}
+              <span className="tabular-nums">{w.count}</span>
+            </span>
+            <span className="mt-1.5 block h-3 rounded-full bg-raised">
+              <span className="block h-full rounded-full" style={{ width: `${(w.count / wins[0].count) * 100}%`, background: TESTED[w.id].color }} />
+            </span>
+          </li>
+        ))}
+      </ul>
+      <div className="mt-7 max-h-[420px] overflow-auto" tabIndex={0} role="region" aria-label="Average error of every stock">
+        <table className="w-full min-w-[620px] table-fixed text-sm tabular-nums">
+          <caption className="sr-only">Average error per stock and model. The smallest in each row is highlighted.</caption>
+          <thead className="sticky top-0 z-[1] bg-surface text-muted">
             <tr>
-              <th scope="col" className="py-2 pr-3 text-left font-medium">
+              <th scope="col" className="w-20 border-b py-2 text-left font-medium">
                 Stock
               </th>
-              {models.map((m) => (
-                <th key={m.id} scope="col" className={`px-2 py-2 text-right font-medium ${m.id === 'hybrid' ? 'text-ink' : ''}`}>
-                  {m.name}
+              {TESTED_IDS.map((id) => (
+                <th key={id} scope="col" className={`border-b py-2 pr-2 text-right font-medium ${id === 'hybrid' ? 'w-40 text-ink' : ''}`}>
+                  {TESTED[id].name}
                 </th>
               ))}
             </tr>
           </thead>
           <tbody>
-            {stocks.map((stock) => (
-              <tr key={stock} className="border-t">
-                <th scope="row" className="py-2 pr-3 text-left font-medium">
+            {tickers.map((stock) => (
+              <tr key={stock} className="border-b last:border-0">
+                <th scope="row" className="py-1.5 text-left font-medium">
                   {stock}
                 </th>
-                {models.map((m) => {
-                  const value = m.main_stocks[stock]
+                {TESTED_IDS.map((id) => {
+                  const value = stocks[stock][id]
                   return (
-                    <td key={m.id} className="py-1.5 pl-2 text-right">
+                    <td key={id} className="py-1 text-right">
                       <span className={`inline-block rounded-lg px-2 py-1 ${value === best(stock) ? 'bg-series/25 font-semibold' : 'text-muted'}`}>
                         {value.toFixed(1)}%
                       </span>
@@ -332,7 +370,7 @@ function Score({ test, models, value, unit = '', higher, extra }: ScoreProps) {
   const ranked = models
     .filter((m) => value(m) != null)
     .sort((a, b) => (higher ? value(b)! - value(a)! : value(a)! - value(b)!))
-  const show = (m: TestedModel) => `${value(m)!.toLocaleString('en-US', { maximumFractionDigits: 2 })}${unit}`
+  const show = (m: TestedModel) => `${value(m)!.toLocaleString('en-US', { maximumFractionDigits: 2 }).replace('-', '−')}${unit}`
   const winner = ranked[0]
   const place = ranked.findIndex((m) => m.id === 'hybrid') + 1
   return (
