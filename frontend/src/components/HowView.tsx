@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 
+import { Section, SectionNav } from '@/components/Sections'
 import { Change, ErrorNote, StockPicker } from '@/components/shared'
 import { Equation } from '@/components/Equation'
 import { Training } from '@/components/Training'
@@ -50,10 +51,23 @@ const num = (value: number, digits = 3) => value.toFixed(digits).replace('-', '�
 
 type Props = { tickers: Tickers | null; symbol: string; onPick: (symbol: string) => void; info: ModelInfo | null; stats: ModelStats | null }
 
+const STEPS = [
+  ['overview', 'Overview'],
+  ['step-1', 'Scaling'],
+  ['step-2', 'GRU'],
+  ['step-3', 'Attention'],
+  ['step-4', 'Output'],
+  ['step-5', 'Money'],
+  ['step-6', 'Odds'],
+  ['learning', 'Learning'],
+] as const
+const NETWORK = ['network', 'Full network'] as const
+
 export function HowView({ tickers, symbol, onPick, info, stats }: Props) {
   const { data, error, loading } = useLoad(load, symbol)
   return (
     <div className="space-y-5">
+      <SectionNav label={data ? `${data.inner.ticker} forecast` : 'Calculation'} sections={data ? [...STEPS, NETWORK] : [NETWORK]} />
       <StockPicker tickers={tickers} symbol={symbol} onPick={onPick} />
       {error && <ErrorNote>{error}</ErrorNote>}
       {data ? (
@@ -63,8 +77,16 @@ export function HowView({ tickers, symbol, onPick, info, stats }: Props) {
       ) : (
         loading && <Skeleton className="h-[640px]" />
       )}
-      {data && stats && <Training scaled={data.inner.scaled} ticker={data.inner.ticker} training={stats.training} />}
-      {info && <Architecture info={info} />}
+      {data && stats && (
+        <Section id="learning">
+          <Training scaled={data.inner.scaled} ticker={data.inner.ticker} training={stats.training} />
+        </Section>
+      )}
+      {info && (
+        <Section id="network">
+          <Architecture info={info} />
+        </Section>
+      )}
     </div>
   )
 }
@@ -103,24 +125,26 @@ function Steps({ inner, forecast }: Data) {
 
   return (
     <>
-      <Card
-        title={`How the ${ticker} forecast is calculated`}
-        note="These are the network’s real numbers. Move across a chart, or use the slider, to follow any of the 100 input days."
-      >
-        <input
-          type="range"
-          min={0}
-          max={count - 1}
-          value={day}
-          aria-label="Input day"
-          aria-valuetext={name(day)}
-          onChange={(event) => setPicked(Number(event.target.value))}
-          className="w-full accent-accent"
-        />
-        <p className="mt-1 text-sm" aria-live="polite">
-          Following <span className="font-semibold">{name(day)}</span>, when {ticker} closed at {cash(closes[day])}.
-        </p>
-      </Card>
+      <Section id="overview">
+        <Card
+          title={`How the ${ticker} forecast is calculated`}
+          note="These are the network’s real numbers. Move across a chart, or use the slider, to follow any of the 100 input days."
+        >
+          <input
+            type="range"
+            min={0}
+            max={count - 1}
+            value={day}
+            aria-label="Input day"
+            aria-valuetext={name(day)}
+            onChange={(event) => setPicked(Number(event.target.value))}
+            className="w-full accent-accent"
+          />
+          <p className="mt-1 text-sm" aria-live="polite">
+            Following <span className="font-semibold">{name(day)}</span>, when {ticker} closed at {cash(closes[day])}.
+          </p>
+        </Card>
+      </Section>
 
       <Step
         number={1}
@@ -269,18 +293,20 @@ type StepProps = { number: number; title: string; note: string; math: ReactNode;
 
 function Step({ number, title, note, math, children }: StepProps) {
   return (
-    <Card>
-      <div className="grid grid-cols-1 gap-x-8 gap-y-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-        <div>
-          <h2 className="font-semibold">
-            {number}. {title}
-          </h2>
-          <p className="mt-1 mb-4 text-sm text-muted">{note}</p>
-          {math}
+    <Section id={`step-${number}`}>
+      <Card>
+        <div className="grid grid-cols-1 gap-x-8 gap-y-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+          <div>
+            <h2 className="font-semibold">
+              {number}. {title}
+            </h2>
+            <p className="mt-1 mb-4 text-sm text-muted">{note}</p>
+            {math}
+          </div>
+          <div className="self-center">{children}</div>
         </div>
-        <div className="self-center">{children}</div>
-      </div>
-    </Card>
+      </Card>
+    </Section>
   )
 }
 

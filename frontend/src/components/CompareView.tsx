@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Plus, X } from 'lucide-react'
 
 import { FanChart } from '@/components/FanChart'
+import { Section, SectionNav } from '@/components/Sections'
 import { Change, DataTable, ErrorNote, HorizonPicker, LegendKey } from '@/components/shared'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -12,6 +13,12 @@ import { money, percent } from '@/lib/format'
 import { OUTLOOK } from '@/lib/outlook'
 
 const MAX = 7
+const SECTIONS = [
+  ['choose', 'Choose stocks'],
+  ['outlook', 'Outlook'],
+  ['paths', 'Price paths'],
+  ['figures', 'Figures'],
+] as const
 
 export function CompareView({ tickers }: { tickers: Tickers | null }) {
   const [edited, setEdited] = useState<string[] | null>(null)
@@ -56,53 +63,57 @@ export function CompareView({ tickers }: { tickers: Tickers | null }) {
     }
   }
 
+  const shown = data && data.results.length > 0
   return (
     <div className="space-y-5">
-      <Card>
-        <div className="grid items-end gap-5 md:grid-cols-[minmax(0,1fr)_260px_auto]">
-          <div>
-            <label htmlFor="add" className="mb-2 block text-sm font-medium">
-              Tickers ({selected.length} of {MAX})
-            </label>
-            <div className="flex flex-wrap gap-2">
-              {selected.map((symbol) => (
-                <button
-                  key={symbol}
-                  type="button"
-                  aria-label={`Remove ${symbol}`}
-                  onClick={() => setEdited(selected.filter((s) => s !== symbol))}
-                  className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-raised px-3 text-sm font-medium"
-                >
-                  {symbol} <X className="size-3.5 text-muted" aria-hidden />
-                </button>
-              ))}
-              {selected.length < MAX && (
-                <form onSubmit={add} className="flex gap-2">
-                  <Input
-                    id="add"
-                    list="compare-snapshots"
-                    value={draft}
-                    placeholder="Add ticker"
-                    autoComplete="off"
-                    className="w-32 uppercase placeholder:normal-case"
-                    onChange={(event) => setDraft(event.target.value)}
-                  />
-                  <datalist id="compare-snapshots">
-                    {tickers?.snapshots.map((symbol) => <option key={symbol} value={symbol} />)}
-                  </datalist>
-                  <Button type="submit" variant="quiet" aria-label="Add ticker" className="px-3">
-                    <Plus className="size-4" aria-hidden />
-                  </Button>
-                </form>
-              )}
+      <SectionNav label="Compare stocks" sections={shown ? SECTIONS : SECTIONS.slice(0, 1)} />
+      <Section id="choose">
+        <Card>
+          <div className="grid items-end gap-5 md:grid-cols-[minmax(0,1fr)_260px_auto]">
+            <div>
+              <label htmlFor="add" className="mb-2 block text-sm font-medium">
+                Tickers ({selected.length} of {MAX})
+              </label>
+              <div className="flex flex-wrap gap-2">
+                {selected.map((symbol) => (
+                  <button
+                    key={symbol}
+                    type="button"
+                    aria-label={`Remove ${symbol}`}
+                    onClick={() => setEdited(selected.filter((s) => s !== symbol))}
+                    className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-raised px-3 text-sm font-medium"
+                  >
+                    {symbol} <X className="size-3.5 text-muted" aria-hidden />
+                  </button>
+                ))}
+                {selected.length < MAX && (
+                  <form onSubmit={add} className="flex gap-2">
+                    <Input
+                      id="add"
+                      list="compare-snapshots"
+                      value={draft}
+                      placeholder="Add ticker"
+                      autoComplete="off"
+                      className="w-32 uppercase placeholder:normal-case"
+                      onChange={(event) => setDraft(event.target.value)}
+                    />
+                    <datalist id="compare-snapshots">
+                      {tickers?.snapshots.map((symbol) => <option key={symbol} value={symbol} />)}
+                    </datalist>
+                    <Button type="submit" variant="quiet" aria-label="Add ticker" className="px-3">
+                      <Plus className="size-4" aria-hidden />
+                    </Button>
+                  </form>
+                )}
+              </div>
             </div>
+            <HorizonPicker value={days} onChange={setDays} />
+            <Button onClick={() => void run()} disabled={loading || selected.length === 0}>
+              {loading ? 'Comparing…' : 'Compare'}
+            </Button>
           </div>
-          <HorizonPicker value={days} onChange={setDays} />
-          <Button onClick={() => void run()} disabled={loading || selected.length === 0}>
-            {loading ? 'Comparing…' : 'Compare'}
-          </Button>
-        </div>
-      </Card>
+        </Card>
+      </Section>
 
       {error && <ErrorNote>{error}</ErrorNote>}
       {data?.failures.map((f) => (
@@ -111,7 +122,7 @@ export function CompareView({ tickers }: { tickers: Tickers | null }) {
         </ErrorNote>
       ))}
       {loading && !data && <Skeleton className="h-80" />}
-      {data && data.results.length > 0 && <Results results={data.results} stale={loading} />}
+      {shown && <Results results={data.results} stale={loading} />}
     </div>
   )
 }
@@ -121,52 +132,58 @@ function Results({ results, stale }: { results: Prediction[]; stale: boolean }) 
   const sorted = [...results].sort((a, b) => b.risk.end_change_percent - a.risk.end_change_percent)
   return (
     <div className={stale ? 'space-y-5 opacity-50' : 'space-y-5'} aria-busy={stale}>
-      <Card
-        title={`Which way each stock leans over ${days === 1 ? 'the next day' : `${days} days`}`}
-        note="Green is the possible rise, red the possible fall, and the dot is the expected change. Sorted by expected change."
-      >
-        <RangePlot results={sorted} />
-      </Card>
-      <Card title="Price paths">
-        <div className="mb-4 flex flex-wrap gap-x-5 gap-y-1 text-sm text-muted">
-          <LegendKey color="var(--ink)">Past price</LegendKey>
-          <LegendKey color="var(--up)" dotted>
-            If it rises
-          </LegendKey>
-          <LegendKey color="var(--down)" dotted>
-            If it falls
-          </LegendKey>
-        </div>
-        <div className="grid grid-cols-1 gap-x-6 gap-y-8 sm:grid-cols-2 xl:grid-cols-3">
-          {sorted.map((p) => (
-            <figure key={p.ticker} className="min-w-0">
-              <figcaption className="mb-2 flex items-baseline justify-between text-sm">
-                <span className="font-semibold">{p.ticker}</span>
-                <Outlook p={p} />
-              </figcaption>
-              <FanChart prediction={p} historyDays={30} compact />
-            </figure>
-          ))}
-        </div>
-      </Card>
-      <Card title="Figures">
-        <DataTable
-          caption="Outlook per stock"
-          head={['Stock', 'Outlook', 'Last close', 'If it falls', 'Expected', 'If it rises', 'Model’s odds of a rise']}
-          rows={sorted.map((p) => {
-            const change = (value: number) => <Change value={(value / p.current_price - 1) * 100} />
-            return [
-              p.ticker,
-              <Outlook key="outlook" p={p} />,
-              money(p.current_price, p.currency),
-              change(p.quantiles.q10[days - 1]),
-              change(p.quantiles.q50[days - 1]),
-              change(p.quantiles.q90[days - 1]),
-              `${Math.round(p.outlook.chance_up_percent)}%`,
-            ]
-          })}
-        />
-      </Card>
+      <Section id="outlook">
+        <Card
+          title={`Which way each stock leans over ${days === 1 ? 'the next day' : `${days} days`}`}
+          note="Green is the possible rise, red the possible fall, and the dot is the expected change. Sorted by expected change."
+        >
+          <RangePlot results={sorted} />
+        </Card>
+      </Section>
+      <Section id="paths">
+        <Card title="Price paths">
+          <div className="mb-4 flex flex-wrap gap-x-5 gap-y-1 text-sm text-muted">
+            <LegendKey color="var(--ink)">Past price</LegendKey>
+            <LegendKey color="var(--up)" dotted>
+              If it rises
+            </LegendKey>
+            <LegendKey color="var(--down)" dotted>
+              If it falls
+            </LegendKey>
+          </div>
+          <div className="grid grid-cols-1 gap-x-6 gap-y-8 sm:grid-cols-2 xl:grid-cols-3">
+            {sorted.map((p) => (
+              <figure key={p.ticker} className="min-w-0">
+                <figcaption className="mb-2 flex items-baseline justify-between text-sm">
+                  <span className="font-semibold">{p.ticker}</span>
+                  <Outlook p={p} />
+                </figcaption>
+                <FanChart prediction={p} historyDays={30} compact />
+              </figure>
+            ))}
+          </div>
+        </Card>
+      </Section>
+      <Section id="figures">
+        <Card title="Figures">
+          <DataTable
+            caption="Outlook per stock"
+            head={['Stock', 'Outlook', 'Last close', 'If it falls', 'Expected', 'If it rises', 'Model’s odds of a rise']}
+            rows={sorted.map((p) => {
+              const change = (value: number) => <Change value={(value / p.current_price - 1) * 100} />
+              return [
+                p.ticker,
+                <Outlook key="outlook" p={p} />,
+                money(p.current_price, p.currency),
+                change(p.quantiles.q10[days - 1]),
+                change(p.quantiles.q50[days - 1]),
+                change(p.quantiles.q90[days - 1]),
+                `${Math.round(p.outlook.chance_up_percent)}%`,
+              ]
+            })}
+          />
+        </Card>
+      </Section>
     </div>
   )
 }

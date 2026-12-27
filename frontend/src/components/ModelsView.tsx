@@ -3,6 +3,7 @@ import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Too
 
 import { MarginFormulas, MarginTable } from '@/components/analysis/Margins'
 import { Mathematics } from '@/components/Mathematics'
+import { Section, SectionNav } from '@/components/Sections'
 import { Change, DataTable, ErrorNote, LegendKey, StockPicker } from '@/components/shared'
 import { Card } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -18,23 +19,40 @@ const HISTORY = 40
 
 type Props = { tickers: Tickers | null; stats: ModelStats | null; symbol: string; onPick: (symbol: string) => void }
 
+const SECTIONS = [
+  ['forecasts', 'Forecasts'],
+  ['tested', 'Test results'],
+  ['margins', 'Margins'],
+  ['learning', 'Learning'],
+  ['mathematics', 'Mathematics'],
+] as const
+
 export function ModelsView({ tickers, stats, symbol, onPick }: Props) {
   const { data, error, loading } = useLoad(compareModels, symbol)
   return (
     <div className="space-y-5">
+      <SectionNav label="Five models" sections={data ? SECTIONS : SECTIONS.slice(1)} />
       <StockPicker tickers={tickers} symbol={symbol} onPick={onPick} />
       {error && <ErrorNote>{error}</ErrorNote>}
       {data ? (
         <div className={loading ? 'opacity-50' : undefined} aria-busy={loading}>
-          <Paths data={data} />
+          <Section id="forecasts">
+            <Paths data={data} />
+          </Section>
         </div>
       ) : (
         loading && <Skeleton className="h-[560px]" />
       )}
-      {stats && <Tested data={stats.backtest} />}
-      <Margin />
-      <Training stats={stats} />
-      <Mathematics stats={stats} />
+      <Section id="tested">{stats && <Tested data={stats.backtest} />}</Section>
+      <Section id="margins">
+        <Margin />
+      </Section>
+      <Section id="learning">
+        <Training stats={stats} />
+      </Section>
+      <Section id="mathematics">
+        <Mathematics stats={stats} />
+      </Section>
     </div>
   )
 }

@@ -8,6 +8,7 @@ import { ScoreLab } from '@/components/analysis/ScoreLab'
 import { StockMap } from '@/components/analysis/StockMap'
 import { Trading } from '@/components/analysis/Trading'
 import { Luck, Ranges } from '@/components/analysis/Trust'
+import { Section, SectionNav } from '@/components/Sections'
 import { ErrorNote } from '@/components/shared'
 import { Skeleton } from '@/components/ui/skeleton'
 import { byId } from '@/lib/analysis'
@@ -53,21 +54,12 @@ export default function AnalysisView() {
   }
   return (
     <div>
-      <div className="sticky top-0 z-10 -mx-4 mb-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-1 border-b bg-page/95 px-4 py-2 backdrop-blur sm:-mx-6 sm:px-6">
-        <p className="py-2 text-sm font-medium">All {scope.stocks} stocks</p>
-        <nav aria-label="Sections" className="flex max-w-full gap-4 overflow-x-auto text-sm text-muted">
-          {SECTIONS.map(([id, name]) => (
-            <button key={id} type="button" className="py-2 whitespace-nowrap hover:text-ink" onClick={() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' })}>
-              {name}
-            </button>
-          ))}
-        </nav>
-      </div>
+      <SectionNav label={`All ${scope.stocks} stocks`} sections={SECTIONS} />
       <div className="space-y-5">
         {SECTIONS.map(([id]) => (
-          <div key={id} id={id} className="scroll-mt-28 md:scroll-mt-20">
+          <Section key={id} id={id}>
             {parts[id]}
-          </div>
+          </Section>
         ))}
       </div>
     </div>

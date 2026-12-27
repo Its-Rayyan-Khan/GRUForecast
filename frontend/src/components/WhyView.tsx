@@ -6,6 +6,7 @@ import { Lines } from '@/components/analysis/Lines'
 import { LeadByDay, MarginFormulas } from '@/components/analysis/Margins'
 import { Equation } from '@/components/Equation'
 import { Dot, Rule } from '@/components/analysis/parts'
+import { Section, SectionNav } from '@/components/Sections'
 import { ErrorNote } from '@/components/shared'
 import { Card } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -18,6 +19,19 @@ import { signed } from '@/lib/chart'
 import { useLoad } from '@/lib/useLoad'
 
 const color = (id: TestedModel['id']) => (id === 'naive' ? 'var(--muted)' : MODELS[id].color)
+
+const SECTIONS = [
+  ['summary', 'Summary'],
+  ['rivals', 'Model by model'],
+  ['design', 'Design'],
+  ['parts', 'Parts'],
+  ['days', 'Error by day'],
+  ['lead', 'Lead by day'],
+  ['rises', 'Rise calls'],
+  ['size', 'Size and risk'],
+  ['stocks', 'Stocks'],
+  ['scoreboard', 'Scoreboard'],
+] as const
 
 export function WhyView({ stats }: { stats: ModelStats | null }) {
   const { data: analysis, error } = useLoad(getAnalysis, 'analysis')
@@ -34,85 +48,106 @@ export function WhyView({ stats }: { stats: ModelStats | null }) {
 
   return (
     <div className="space-y-5">
-      <ErrorGaps models={models} scope={all} period={analysis.period} />
+      <SectionNav label={`All ${all.stocks} stocks`} sections={SECTIONS} />
+      <Section id="summary">
+        <ErrorGaps models={models} scope={all} period={analysis.period} />
+      </Section>
 
-      <HeadToHead scope={all} stocks={analysis.stocks} />
+      <Section id="rivals">
+        <HeadToHead scope={all} stocks={analysis.stocks} />
+      </Section>
 
-      <Design />
+      <Section id="design">
+        <Design />
+      </Section>
 
-      <Parts designs={stats.designs} />
+      <Section id="parts">
+        <Parts designs={stats.designs} />
+      </Section>
 
-      <Horizon models={models} />
+      <Section id="days">
+        <Horizon models={models} />
+      </Section>
 
-      <LeadByDay scope={all} />
+      <Section id="lead">
+        <LeadByDay scope={all} />
+      </Section>
 
-      <RiseCalls scope={all} />
+      <Section id="rises">
+        <RiseCalls scope={all} />
+      </Section>
 
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        <Card title="It does more with less" note="Trained weights in each neural network. Fewer means a smaller, lighter model.">
-          <ul className="space-y-4">
-            {networks.map((m) => (
-              <li key={m.id}>
-                <span className="flex justify-between gap-3">
-                  {m.name}
-                  <span className="font-semibold tabular-nums">{m.parameters!.toLocaleString('en-US')}</span>
-                </span>
-                <span className="mt-1.5 block h-3 rounded-full bg-raised">
-                  <span
-                    className="block h-full rounded-full"
-                    style={{ width: `${(m.parameters! / largest) * 100}%`, background: color(m.id) }}
-                  />
-                </span>
-              </li>
-            ))}
+      <Section id="size">
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+          <Card title="It does more with less" note="Trained weights in each neural network. Fewer means a smaller, lighter model.">
+            <ul className="space-y-4">
+              {networks.map((m) => (
+                <li key={m.id}>
+                  <span className="flex justify-between gap-3">
+                    {m.name}
+                    <span className="font-semibold tabular-nums">{m.parameters!.toLocaleString('en-US')}</span>
+                  </span>
+                  <span className="mt-1.5 block h-3 rounded-full bg-raised">
+                    <span
+                      className="block h-full rounded-full"
+                      style={{ width: `${(m.parameters! / largest) * 100}%`, background: color(m.id) }}
+                    />
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </Card>
+          <Card title="It is the only one that shows the risk" note="The others draw one line. The hybrid model also says how far the price could rise or fall.">
+            <div className="flex flex-wrap items-center gap-6">
+              <p className="text-6xl font-semibold tracking-tight tabular-nums">
+                {Math.round(interval.calibrated_coverage_percent)}%
+              </p>
+              <p className="max-w-[34ch] flex-1 basis-48 text-muted">
+                of the time, the real price ended up inside the range it gave. The goal was 80%.
+              </p>
+            </div>
+            <div className="mt-6 grid grid-cols-20 gap-1.5" aria-hidden>
+              {Array.from({ length: 100 }, (_, i) => (
+                <span
+                  key={i}
+                  className={`aspect-square rounded-full ${i < Math.round(interval.calibrated_coverage_percent) ? 'bg-series' : 'bg-raised'}`}
+                />
+              ))}
+            </div>
+          </Card>
+        </div>
+      </Section>
+
+      <Section id="stocks">
+        <StockGrid stocks={analysis.stocks} />
+      </Section>
+
+      <Section id="scoreboard">
+        <Card title="Scoreboard" note={`Results on all ${all.stocks} stocks, including the tests that the hybrid model does not win.`}>
+          <ul className="divide-y">
+            <Score test="Rise calls that came true" models={models} value={score('precision')} unit="%" higher />
+            <Score test="Rises and falls found, balanced" models={models} value={score('balanced')} unit="%" higher />
+            <Score test="Smallest setback in the trading test" models={models} value={trade('drawdown_percent')} unit="%" higher />
+            <Score test="Return for the risk taken (Sharpe)" models={models} value={trade('sharpe')} higher />
+            <Score
+              test="Rise or fall called right"
+              models={models}
+              value={(m) => m.direction_percent}
+              unit="%"
+              higher
+              extra={`Always saying “rise” scores ${direction.rose_percent}%.`}
+            />
+            <Score test="Average error over all 30 days" models={models} value={(m) => m.mape} unit="%" />
+            <Score test="Average error after 30 days" models={models} value={(m) => m.horizons[29]} unit="%" />
+            <Score test="Smallest neural network" models={models} value={(m) => m.parameters} />
           </ul>
+          <p className="mt-5 max-w-[80ch] text-sm text-muted">
+            The gaps are small, and the test periods overlap, so another year could rank the models differently. All models
+            learned from prices up to June 2025, but the hybrid model saw all {all.stocks} stocks and mirrored copies of
+            their prices, the GRU, LSTM and KNN 51 stocks. Part of the differences may come from that and not from its design.
+          </p>
         </Card>
-        <Card title="It is the only one that shows the risk" note="The others draw one line. The hybrid model also says how far the price could rise or fall.">
-          <div className="flex flex-wrap items-center gap-6">
-            <p className="text-6xl font-semibold tracking-tight tabular-nums">
-              {Math.round(interval.calibrated_coverage_percent)}%
-            </p>
-            <p className="max-w-[34ch] flex-1 basis-48 text-muted">
-              of the time, the real price ended up inside the range it gave. The goal was 80%.
-            </p>
-          </div>
-          <div className="mt-6 grid grid-cols-20 gap-1.5" aria-hidden>
-            {Array.from({ length: 100 }, (_, i) => (
-              <span
-                key={i}
-                className={`aspect-square rounded-full ${i < Math.round(interval.calibrated_coverage_percent) ? 'bg-series' : 'bg-raised'}`}
-              />
-            ))}
-          </div>
-        </Card>
-      </div>
-
-      <StockGrid stocks={analysis.stocks} />
-
-      <Card title="Scoreboard" note={`Results on all ${all.stocks} stocks, including the tests that the hybrid model does not win.`}>
-        <ul className="divide-y">
-          <Score test="Rise calls that came true" models={models} value={score('precision')} unit="%" higher />
-          <Score test="Rises and falls found, balanced" models={models} value={score('balanced')} unit="%" higher />
-          <Score test="Smallest setback in the trading test" models={models} value={trade('drawdown_percent')} unit="%" higher />
-          <Score test="Return for the risk taken (Sharpe)" models={models} value={trade('sharpe')} higher />
-          <Score
-            test="Rise or fall called right"
-            models={models}
-            value={(m) => m.direction_percent}
-            unit="%"
-            higher
-            extra={`Always saying “rise” scores ${direction.rose_percent}%.`}
-          />
-          <Score test="Average error over all 30 days" models={models} value={(m) => m.mape} unit="%" />
-          <Score test="Average error after 30 days" models={models} value={(m) => m.horizons[29]} unit="%" />
-          <Score test="Smallest neural network" models={models} value={(m) => m.parameters} />
-        </ul>
-        <p className="mt-5 max-w-[80ch] text-sm text-muted">
-          The gaps are small, and the test periods overlap, so another year could rank the models differently. All models
-          learned from prices up to June 2025, but the hybrid model saw all {all.stocks} stocks and mirrored copies of
-          their prices, the GRU, LSTM and KNN 51 stocks. Part of the differences may come from that and not from its design.
-        </p>
-      </Card>
+      </Section>
     </div>
   )
 }
