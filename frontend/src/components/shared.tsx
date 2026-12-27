@@ -1,6 +1,7 @@
 import { useId, useState, type FormEvent, type ReactNode } from 'react'
 import { ArrowDown, ArrowUp, CircleAlert, Minus } from 'lucide-react'
 
+import { Scroll } from '@/components/Scroll'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import type { Tickers } from '@/lib/api'
@@ -80,7 +81,7 @@ type TableProps = {
 /** First column is a row header; every other column holds right-aligned figures. */
 export function DataTable({ caption, head, rows, highlight, className }: TableProps) {
   return (
-    <div className={cn('overflow-auto', className)}>
+    <Scroll label={caption} className={cn('overflow-auto', className)}>
       <table className="w-full text-sm">
         <caption className="sr-only">{caption}</caption>
         <thead className="sticky top-0 bg-surface text-muted">
@@ -117,7 +118,7 @@ export function DataTable({ caption, head, rows, highlight, className }: TablePr
           ))}
         </tbody>
       </table>
-    </div>
+    </Scroll>
   )
 }
 

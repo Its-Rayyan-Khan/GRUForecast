@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { Check, Minus } from 'lucide-react'
 
+import { Scroll } from '@/components/Scroll'
 import { Lines } from '@/components/analysis/Lines'
 import { LeadByDay, MarginFormulas } from '@/components/analysis/Margins'
 import { Equation } from '@/components/Equation'
@@ -163,15 +164,13 @@ function HeadToHead({ scope, stocks }: { scope: Scope; stocks: Analysis['stocks'
 
 function Share({ name, value, share }: { name: string; value: string; share: number }) {
   return (
-    <div>
-      <div className="flex justify-between gap-2">
-        <dt className="text-muted">{name}</dt>
-        <dd className="text-right font-medium whitespace-nowrap">{value}</dd>
-      </div>
-      <span className="relative mt-1.5 block h-1.5 rounded-full bg-raised" aria-hidden>
+    <div className="flex flex-wrap justify-between gap-x-2">
+      <dt className="text-muted">{name}</dt>
+      <dd className="text-right font-medium whitespace-nowrap">{value}</dd>
+      <dd className="relative mt-1.5 h-1.5 w-full rounded-full bg-raised" aria-hidden>
         <span className="block h-full rounded-full bg-series" style={{ width: `${share}%` }} />
         <span className="absolute -inset-y-0.5 left-1/2 w-px bg-muted" />
-      </span>
+      </dd>
     </div>
   )
 }
@@ -263,7 +262,7 @@ function Parts({ designs }: { designs: Record<DesignId, DesignRun[]> }) {
           )
         })}
       </div>
-      <div className="mt-7 overflow-x-auto">
+      <Scroll label="Effect of each part on error and direction" className="mt-7">
         <table className="w-full min-w-[620px] text-sm tabular-nums">
           <caption className="sr-only">Effect of each part on error and direction</caption>
           <thead className="text-muted">
@@ -289,7 +288,7 @@ function Parts({ designs }: { designs: Record<DesignId, DesignRun[]> }) {
             })}
           </tbody>
         </table>
-      </div>
+      </Scroll>
       <div className="mt-5 max-w-[95ch] space-y-3 text-muted">
         {helps.length > 0 && (
           <p>
@@ -433,7 +432,7 @@ function Design() {
           </div>
         ))}
       </div>
-      <div className="mt-8 overflow-x-auto">
+      <Scroll label="What each model can do" className="mt-8">
         <table className="w-full min-w-[560px] text-sm">
           <caption className="sr-only">What each model can do</caption>
           <thead className="text-muted">
@@ -467,7 +466,7 @@ function Design() {
             ))}
           </tbody>
         </table>
-      </div>
+      </Scroll>
     </Card>
   )
 }

@@ -153,10 +153,14 @@ const server = {
 
 // A host with only the website answers 404: use the saved forecasts there. Any other
 // failure means that the backend is down, and the server calls then report it.
-const source: Promise<typeof server> = http.get('/tickers').then(
-  () => server,
-  (error) => (axios.isAxiosError(error) && error.response?.status === 404 ? saved : server)
-)
+// vercel.json sets VITE_SAVED, because it is known there that no backend exists.
+const savedOnly = import.meta.env.VITE_SAVED === 'true' && !import.meta.env.VITE_API_BASE
+const source: Promise<typeof server> = savedOnly
+  ? Promise.resolve(saved)
+  : http.get('/tickers').then(
+      () => server,
+      (error) => (axios.isAxiosError(error) && error.response?.status === 404 ? saved : server)
+    )
 
 export const predict = async (ticker: string, days: number) => (await source).predict(ticker, days)
 export const compare = async (tickers: string[], days: number) => (await source).compare(tickers, days)

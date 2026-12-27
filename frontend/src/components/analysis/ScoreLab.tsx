@@ -1,5 +1,6 @@
 import { useState } from 'react'
 
+import { Scroll } from '@/components/Scroll'
 import { Equation } from '@/components/Equation'
 import { Lines } from '@/components/analysis/Lines'
 import { Dot, Pill } from '@/components/analysis/parts'
@@ -62,7 +63,7 @@ export function ScoreLab({ scope }: { scope: Scope }) {
         </div>
       </div>
 
-      <div className="mt-6 overflow-x-auto">
+      <Scroll label={`${metric.name} for every model`} className="mt-6">
         <table className="w-full min-w-[680px] text-sm tabular-nums">
           <caption className="sr-only">{metric.name} for every model</caption>
           <thead className="text-muted">
@@ -102,7 +103,7 @@ export function ScoreLab({ scope }: { scope: Scope }) {
             })}
           </tbody>
         </table>
-      </div>
+      </Scroll>
 
       {metric.days && (
         <div className="mt-8">

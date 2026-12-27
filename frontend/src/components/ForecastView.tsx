@@ -97,12 +97,12 @@ function Result({ prediction: p, stale, stats }: ResultProps) {
         </div>
         <Tabs defaultValue="chart">
           <div className="mb-4 flex items-end justify-between gap-3 border-b">
-            <TabsList>
+            <TabsList className="min-w-0 max-sm:overflow-x-auto">
               <TabsTrigger value="chart">Chart</TabsTrigger>
               <TabsTrigger value="days">Day by day</TabsTrigger>
               <TabsTrigger value="history">3-month history</TabsTrigger>
             </TabsList>
-            <Button variant="quiet" className="mb-2" data-export onClick={() => downloadCsv(p)}>
+            <Button variant="quiet" className="mb-2 shrink-0" data-export onClick={() => downloadCsv(p)}>
               <Download className="size-4" aria-hidden /> <span className="max-sm:sr-only">CSV</span>
             </Button>
           </div>

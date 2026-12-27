@@ -1,3 +1,4 @@
+import { Scroll } from '@/components/Scroll'
 import { Equation } from '@/components/Equation'
 import { Lines } from '@/components/analysis/Lines'
 import { Rule } from '@/components/analysis/parts'
@@ -45,7 +46,7 @@ export function Trading({ scope }: { scope: Scope }) {
           values: strategies.find((s) => s.id === id)!.value,
         }))}
       />
-      <div className="mt-6 overflow-x-auto">
+      <Scroll label="Trading results per strategy" className="mt-6">
         <table className="w-full min-w-[620px] text-sm tabular-nums">
           <caption className="sr-only">Trading results per strategy</caption>
           <thead className="text-muted">
@@ -73,7 +74,7 @@ export function Trading({ scope }: { scope: Scope }) {
             ))}
           </tbody>
         </table>
-      </div>
+      </Scroll>
       <div className="mt-6 grid gap-3 md:grid-cols-2 lg:grid-cols-3">
         <Rule title="Sharpe ratio" note="Average daily return per unit of ups and downs, scaled to a year of 252 trading days. Higher is better.">
           <Equation label="Sharpe equals mean daily return divided by its standard deviation, times the square root of 252">

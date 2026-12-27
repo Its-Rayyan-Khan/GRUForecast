@@ -1,5 +1,6 @@
 import { useState } from 'react'
 
+import { Scroll } from '@/components/Scroll'
 import { Lines } from '@/components/analysis/Lines'
 import { Dot } from '@/components/analysis/parts'
 import { Card } from '@/components/ui/card'
@@ -49,7 +50,7 @@ export function Example({ examples, average }: { examples: Analysis['examples'];
         <select
           value={ticker}
           onChange={(event) => setTicker(event.target.value)}
-          className="h-10 rounded-lg border bg-page px-3 text-sm text-ink"
+          className="h-10 max-w-full min-w-0 rounded-lg border bg-page px-3 text-sm text-ink"
         >
           {examples.map((e) => (
             <option key={e.ticker} value={e.ticker}>
@@ -73,7 +74,7 @@ export function Example({ examples, average }: { examples: Analysis['examples'];
             ...TESTED_IDS.map((id) => ({ key: id, name: TESTED[id].name, color: TESTED[id].color, values: expected[id], dotted: id === 'naive', strong: id === 'hybrid' })),
           ]}
         />
-        <div className="self-center overflow-x-auto">
+        <Scroll label="Error of each model on day 30 of this forecast" className="self-center">
           <table className="w-full min-w-[480px] text-sm tabular-nums">
             <caption className="sr-only">Error of each model on day 30 of this forecast</caption>
             <thead className="text-muted">
@@ -102,7 +103,7 @@ export function Example({ examples, average }: { examples: Analysis['examples'];
             Hybrid on day 30: {rows[0].guess.toFixed(2)} − {real.toFixed(2)} = {percent(rows[0].miss, 2).replace('%', '')} dollars. Without the sign and divided by{' '}
             {real.toFixed(2)}, that is a miss of {rows[0].share.toFixed(2)}%. The column “30 days” averages the misses of all 30 days, and MAPE is the average over all days, dates and stocks.
           </p>
-        </div>
+        </Scroll>
       </div>
     </Card>
   )

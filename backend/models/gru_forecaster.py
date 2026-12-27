@@ -2,7 +2,7 @@
 Inference: hybrid GRU + Multi-Head Attention with quantile regression.
 
 One forward pass maps the last 100 closes to the Q10, Q50 and Q90 prices of each of
-the next 30 trading days (report eq. 4.13).
+the next 30 trading days.
 """
 from __future__ import annotations
 
@@ -38,7 +38,7 @@ def file_digest(path: Path) -> str:
 
 
 def min_max(closes: np.ndarray) -> tuple[float, float]:
-    """Offset and range of the per-ticker Min-Max scaling (report eq. 3.7)."""
+    """Offset and range of the per-ticker Min-Max scaling."""
     low, span = float(closes.min()), float(np.ptp(closes))
     if span <= 0:
         raise InsufficientDataError("The price history is flat, so it cannot be normalised.")

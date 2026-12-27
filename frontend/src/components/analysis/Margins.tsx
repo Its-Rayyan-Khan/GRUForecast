@@ -1,5 +1,6 @@
 import { useState } from 'react'
 
+import { Scroll } from '@/components/Scroll'
 import { Equation } from '@/components/Equation'
 import { Lines } from '@/components/analysis/Lines'
 import { Dot, ModelPills, Rule } from '@/components/analysis/parts'
@@ -21,7 +22,7 @@ export function MarginTable({ scope, stocks }: Props) {
   const own = byId(scope.models, 'hybrid').scores.mape!
   const total = scope.stocks
   return (
-    <div className="scroll-slim overflow-x-auto pb-1">
+    <Scroll label="How far the hybrid model is ahead of each other method" className="scroll-slim pb-1">
       <table className="w-full min-w-[820px] text-sm tabular-nums">
         <caption className="sr-only">How far the hybrid model is ahead of each other method</caption>
         <thead className="text-muted">
@@ -60,7 +61,7 @@ export function MarginTable({ scope, stocks }: Props) {
         as a share of the other model’s error. Bad cases are the misses that only 1 in 10 forecasts exceeds. Re-runs draw the
         test days again at random, 4,000 times.
       </p>
-    </div>
+    </Scroll>
   )
 }
 
@@ -109,7 +110,7 @@ function EveryScore({ scope }: { scope: Scope }) {
       note="Every score side by side. Plus, or blue to the right, means that the hybrid model is better. Minus, or orange to the left, means that the other one is."
     >
       <ModelPills value={id} onChange={setId} />
-      <div className="mt-5 overflow-x-auto">
+      <Scroll label={`All scores of the hybrid model and ${TESTED[id].name}, and the margin between them`} className="mt-5">
         <table className="w-full table-fixed text-sm sm:min-w-[700px] tabular-nums">
           <caption className="sr-only">All scores of the hybrid model and {TESTED[id].name}, and the margin between them</caption>
           <thead className="text-muted">
@@ -152,7 +153,7 @@ function EveryScore({ scope }: { scope: Scope }) {
             </tbody>
           ))}
         </table>
-      </div>
+      </Scroll>
       <p className="mt-4 max-w-[90ch] text-sm text-muted">
         <span className="max-sm:hidden">A full bar stands for {widest}% or more. </span>
         Accuracy moves little in percent because it is close to 100% for every model, so
@@ -212,7 +213,7 @@ export function LeadByMonth({ scope }: { scope: Scope }) {
       title={`Month by month: the lowest error in ${won.length} of ${months.length} months`}
       note="Average error of all forecasts that start in a month. The lowest of each month is highlighted."
     >
-      <div className="overflow-x-auto">
+      <Scroll label="Average error per month and model">
         <table className="w-full min-w-[640px] table-fixed border-separate border-spacing-1 text-sm tabular-nums">
           <caption className="sr-only">Average error per month and model</caption>
           <thead className="text-muted">
@@ -247,7 +248,7 @@ export function LeadByMonth({ scope }: { scope: Scope }) {
             </tr>
           </tbody>
         </table>
-      </div>
+      </Scroll>
       <p className="mt-4 max-w-[90ch] text-sm text-muted">
         One lucky month does not explain the lead.{lost.length > 0 && ` In ${lost.join(' and ')} another model was closer.`} Forecasts that
         start late in a month reach into the next one.
@@ -270,7 +271,7 @@ export function WhereItComesFrom({ scope }: { scope: Scope }) {
       title="Where the lead comes from: fewer large misses"
       note={`On a single forecast the hybrid model is the closer one ${Math.min(...closer).toFixed(0)}% to ${Math.max(...closer).toFixed(0)}% of the time, close to a draw. Its average is better because it goes badly wrong less often.`}
     >
-      <div className="overflow-x-auto">
+      <Scroll label="Share of large misses, typical miss and bad miss of every model">
         <table className="w-full min-w-[720px] table-fixed border-separate border-spacing-1 text-sm tabular-nums">
           <caption className="sr-only">Share of large misses, typical miss and bad miss of every model</caption>
           <thead className="text-muted">
@@ -297,7 +298,7 @@ export function WhereItComesFrom({ scope }: { scope: Scope }) {
             ))}
           </tbody>
         </table>
-      </div>
+      </Scroll>
       <p className="mt-4 max-w-[90ch] text-sm text-muted">
         The first four columns are shares of all forecast prices. Half of all misses are smaller than the typical miss, and 9 in
         10 are smaller than the bad miss. Lower is better everywhere, and the lowest is highlighted.

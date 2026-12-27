@@ -1,4 +1,4 @@
-"""Quantile levels, Pinball Loss (report eq. 4.10 / 4.16) and evaluation metrics."""
+"""Quantile levels, Pinball Loss and evaluation metrics."""
 import math
 
 import numpy as np
@@ -11,7 +11,7 @@ Z90 = 1.2815515655446004  # the 90th percentile of the standard normal distribut
 
 @keras.utils.register_keras_serializable()
 def quantile_loss(y_true, y_pred):
-    """Sum of the pinball losses of Q10, Q50 and Q90 (report eq. 4.12)."""
+    """Sum of the pinball losses of Q10, Q50 and Q90."""
     losses = []
     for index, q in enumerate(QUANTILES):
         errors = y_true - y_pred[:, :, index]
@@ -30,12 +30,12 @@ def pinball(y_true: np.ndarray, y_pred: np.ndarray, q: float) -> float:
 
 
 def mape(y_true: np.ndarray, y_pred: np.ndarray) -> float:
-    """Mean Absolute Percentage Error (report eq. 4.15)."""
+    """Mean Absolute Percentage Error."""
     return float(np.mean(np.abs((y_true - y_pred) / y_true)) * 100)
 
 
 def picp(y_true: np.ndarray, lower: np.ndarray, upper: np.ndarray) -> float:
-    """Prediction Interval Coverage Probability in percent (report eq. 4.17)."""
+    """Prediction Interval Coverage Probability in percent."""
     return float(np.mean((y_true >= lower) & (y_true <= upper)) * 100)
 
 

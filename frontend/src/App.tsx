@@ -72,9 +72,11 @@ function App() {
           <ForecastView {...shared} />
         </TabsContent>
         <TabsContent value="stocks">
+          <h1 className="sr-only">Compare stocks</h1>
           <CompareView tickers={tickers} />
         </TabsContent>
         <TabsContent value="models">
+          <h1 className="sr-only">Models</h1>
           <ModelsView {...shared} />
         </TabsContent>
         <TabsContent value="analysis">
@@ -86,6 +88,7 @@ function App() {
           <WhyView stats={model?.stats ?? null} />
         </TabsContent>
         <TabsContent value="how">
+          <h1 className="sr-only">How it works</h1>
           <HowView {...shared} info={model?.info ?? null} stats={model?.stats ?? null} />
         </TabsContent>
       </main>

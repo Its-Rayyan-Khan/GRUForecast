@@ -205,6 +205,7 @@ function RangePlot({ results }: { results: Prediction[] }) {
           <div
             className="relative mx-3 h-11 rounded group-hover:bg-raised/50"
             tabIndex={0}
+            role="img"
             aria-label={`${r.ticker}: expected ${percent(r.mid)}, range ${percent(r.low)} to ${percent(r.high)}`}
           >
             {ticks.map((t) => (

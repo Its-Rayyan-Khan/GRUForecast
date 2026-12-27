@@ -1,5 +1,6 @@
 import { useState } from 'react'
 
+import { Scroll } from '@/components/Scroll'
 import { Equation } from '@/components/Equation'
 import { Card } from '@/components/ui/card'
 import type { ModelStats } from '@/lib/api'
@@ -207,7 +208,7 @@ export function Mathematics({ stats }: { stats: ModelStats | null }) {
       </div>
       <div className="mt-6 grid items-start gap-x-10 gap-y-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         {count ? (
-          <div className="overflow-x-auto">
+          <Scroll label={`Weights per layer of the ${MODELS[id].name}`}>
             <h3 className="mb-2 text-sm font-medium">Where its {total!.toLocaleString('en-US')} weights come from</h3>
             <table className="w-full min-w-[460px] text-sm tabular-nums">
               <caption className="sr-only">Weights per layer of the {MODELS[id].name}</caption>
@@ -226,7 +227,7 @@ export function Mathematics({ stats }: { stats: ModelStats | null }) {
                 </tr>
               </tbody>
             </table>
-          </div>
+          </Scroll>
         ) : (
           <p className="text-muted">{note}</p>
         )}

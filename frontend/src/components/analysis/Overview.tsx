@@ -1,3 +1,4 @@
+import { Scroll } from '@/components/Scroll'
 import { Equation } from '@/components/Equation'
 import { Dot, Rule } from '@/components/analysis/parts'
 import { Card } from '@/components/ui/card'
@@ -141,7 +142,7 @@ export function Improvement({ scope }: { scope: Scope }) {
       title={`How does the hybrid model compare? Ahead in ${ahead} of ${cells.length} comparisons`}
       note="Each cell compares the hybrid model with the model above it. Blue and + means that the hybrid model is better by that much, orange and − that it is worse."
     >
-      <div className="overflow-x-auto">
+      <Scroll label="Improvement of the hybrid model over each other model, per score">
         <table className="w-full min-w-[640px] table-fixed border-separate border-spacing-1 text-sm tabular-nums">
           <caption className="sr-only">Improvement of the hybrid model over each other model, per score</caption>
           <thead>
@@ -182,7 +183,7 @@ export function Improvement({ scope }: { scope: Scope }) {
             })}
           </tbody>
         </table>
-      </div>
+      </Scroll>
       <div className="mt-6 grid gap-3 md:grid-cols-2">
         <Rule title="When lower is better (errors)" note={`Example, MAPE against ${TESTED.gru.name}: 1 − ${hybrid.scores.mape!.toFixed(2)} ÷ ${byId(scope.models, 'gru').scores.mape!.toFixed(2)}.`}>
           <Equation label="Improvement equals 1 minus hybrid over other model, times 100">

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 
+import { Scroll } from '@/components/Scroll'
 import { Equation } from '@/components/Equation'
 import { Dot, Pill, Rule } from '@/components/analysis/parts'
 import { Card } from '@/components/ui/card'
@@ -27,7 +28,7 @@ export function Regimes({ scope, regimes }: { scope: Scope; regimes: Analysis['r
       <div className="grid grid-cols-1 gap-x-10 gap-y-8 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         <div>
           <h3 className="text-sm font-medium">Chance of tomorrow’s mood, given today’s</h3>
-          <div className="mt-3 overflow-x-auto">
+          <Scroll label="Transition probabilities between market moods, in percent" className="mt-3">
             <table className="w-full min-w-[420px] table-fixed border-separate border-spacing-1 text-sm tabular-nums">
               <caption className="sr-only">Transition probabilities between market moods, in percent</caption>
               <thead className="text-xs text-muted">
@@ -55,7 +56,7 @@ export function Regimes({ scope, regimes }: { scope: Scope; regimes: Analysis['r
                 ))}
               </tbody>
             </table>
-          </div>
+          </Scroll>
           <table className="mt-4 w-full text-sm tabular-nums">
             <caption className="sr-only">Typical return and volatility per mood</caption>
             <thead className="text-muted">
@@ -84,7 +85,7 @@ export function Regimes({ scope, regimes }: { scope: Scope; regimes: Analysis['r
               <Pill on={view === 'direction'} onClick={() => setView('direction')}>Direction right</Pill>
             </div>
           </div>
-          <div className="mt-3 overflow-x-auto">
+          <Scroll label="Scores per mood and model" className="mt-3">
             <table className="w-full min-w-[440px] border-separate border-spacing-1 text-sm tabular-nums">
               <caption className="sr-only">Scores per mood and model</caption>
               <thead className="text-muted">
@@ -126,7 +127,7 @@ export function Regimes({ scope, regimes }: { scope: Scope; regimes: Analysis['r
                 ))}
               </tbody>
             </table>
-          </div>
+          </Scroll>
           <p className="mt-2 text-sm text-muted">Darker is better within each column. The best value is bold.</p>
           <div className="mt-5 grid gap-3 sm:grid-cols-2">
             <Rule title="Moving between moods" note="The chance of mood j tomorrow depends only on today’s mood i.">

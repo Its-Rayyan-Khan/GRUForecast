@@ -1,4 +1,4 @@
-"""The proposed network and the two neural baselines of the report."""
+"""The proposed network and the two neural baselines."""
 import tensorflow as tf
 from tensorflow import keras
 
@@ -51,7 +51,7 @@ def build_lstm(sequence_length: int = 100) -> keras.Model:
 
 
 def build_gru(sequence_length: int = 100, horizon: int = 30) -> keras.Model:
-    """Vanilla GRU baseline: 96,384 parameters (the report states 95,000+)."""
+    """Vanilla GRU baseline: 96,384 parameters."""
     return keras.Sequential(
         [
             layers.Input(shape=(sequence_length, 1)),

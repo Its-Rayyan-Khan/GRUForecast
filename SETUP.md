@@ -132,7 +132,7 @@ TensorFlow needs about 1 GB of memory, more than most free plans offer.
 
 **Separate website** (Vercel or similar): deploy the backend as above. Then create a Vite project with root directory `frontend`, set `VITE_API_BASE` to `https://<backend>/api`, and set `CORS_ORIGINS` on the backend to the website's address. Website and backend must be the same version.
 
-**Website without a backend:** without `VITE_API_BASE`, a site such as Vercel shows saved forecasts of 20 stocks from `frontend/public/saved`.
+**Website without a backend:** without `VITE_API_BASE`, a site such as Vercel shows saved forecasts of 20 stocks from `frontend/public/saved`. `frontend/vercel.json` holds the build command and the security headers.
 
 **Update on GitHub:** `.github/workflows/update-forecasts.yml` refreshes these forecasts when you start it. It needs your data key once:
 
