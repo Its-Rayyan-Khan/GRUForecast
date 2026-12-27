@@ -30,8 +30,8 @@ const SECTIONS = [
 ] as const
 
 export default function AnalysisView() {
-  const { data, error } = useLoad(getAnalysis, 'analysis')
-  if (error) return <ErrorNote>{error}</ErrorNote>
+  const { data, error, retry } = useLoad(getAnalysis, 'analysis')
+  if (error) return <ErrorNote retry={retry}>{error}</ErrorNote>
   if (!data) return <Skeleton className="h-[640px]" />
   const scope = data.scopes.all
   const parts = {

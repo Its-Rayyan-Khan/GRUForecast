@@ -34,8 +34,8 @@ const SECTIONS = [
 ] as const
 
 export function WhyView({ stats }: { stats: ModelStats | null }) {
-  const { data: analysis, error } = useLoad(getAnalysis, 'analysis')
-  if (error) return <ErrorNote>{error}</ErrorNote>
+  const { data: analysis, error, retry } = useLoad(getAnalysis, 'analysis')
+  if (error) return <ErrorNote retry={retry}>{error}</ErrorNote>
   if (!stats || !analysis) return <Skeleton className="h-[640px]" />
   const { backtest } = stats
   const { models, interval, direction } = backtest

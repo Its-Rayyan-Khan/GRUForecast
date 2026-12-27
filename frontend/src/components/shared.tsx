@@ -61,12 +61,19 @@ export function Stat({ label, value, note }: { label: string; value: ReactNode; 
   )
 }
 
-export function ErrorNote({ children }: { children: ReactNode }) {
+export function ErrorNote({ children, retry }: { children: ReactNode; retry?: boolean }) {
   return (
-    <p role="alert" className="flex gap-2 rounded-lg border border-down/50 p-3 text-sm">
-      <CircleAlert className="mt-0.5 size-4 shrink-0 text-down" aria-hidden />
-      <span>{children}</span>
-    </p>
+    <div role="alert" className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-lg border border-down/50 p-3 text-sm">
+      <p className="flex min-w-0 gap-2">
+        <CircleAlert className="mt-0.5 size-4 shrink-0 text-down" aria-hidden />
+        <span className="min-w-0">{children}</span>
+      </p>
+      {retry && (
+        <Button variant="quiet" onClick={() => window.location.reload()}>
+          Reload the page
+        </Button>
+      )}
+    </div>
   )
 }
 

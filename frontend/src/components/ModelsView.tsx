@@ -28,12 +28,12 @@ const SECTIONS = [
 ] as const
 
 export function ModelsView({ tickers, stats, symbol, onPick }: Props) {
-  const { data, error, loading } = useLoad(compareModels, symbol)
+  const { data, error, retry, loading } = useLoad(compareModels, symbol)
   return (
     <div className="space-y-5">
       <SectionNav label="Five models" sections={data ? SECTIONS : SECTIONS.slice(1)} />
       <StockPicker tickers={tickers} symbol={symbol} onPick={onPick} />
-      {error && <ErrorNote>{error}</ErrorNote>}
+      {error && <ErrorNote retry={retry}>{error}</ErrorNote>}
       {data ? (
         <div className={loading ? 'opacity-50' : undefined} aria-busy={loading}>
           <Section id="forecasts">

@@ -1,7 +1,7 @@
 import axios from 'axios'
 
 import type { Analysis } from '@/lib/analysis'
-import { saved, SavedError } from '@/lib/saved'
+import { NotSavedError, saved, SavedError } from '@/lib/saved'
 
 export type Direction = 'up' | 'down' | 'unclear'
 
@@ -170,6 +170,13 @@ export const getReasons = async (ticker: string) => (await source).getReasons(ti
 export const compareModels = async (ticker: string) => (await source).compareModels(ticker)
 export const getAnalysis = async () => (await source).getAnalysis()
 export const getModel = async () => (await source).getModel()
+
+/** Whether the same request may work later. A wrong or unknown ticker stays wrong. */
+export function canRetry(error: unknown): boolean {
+  if (error instanceof NotSavedError) return false
+  const status = axios.isAxiosError(error) ? error.response?.status : undefined
+  return status !== 404 && status !== 422
+}
 
 export function errorMessage(error: unknown): string {
   if (error instanceof SavedError) return error.message

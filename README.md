@@ -128,7 +128,7 @@ frontend/
   src/                  Website source
   dist/                 Built website, served by the backend
 docs/                   Project guide (PDF) and images
-.github/workflows/      Updates the live demo, started by hand
+.github/workflows/      Automatic checks on every update; the live demo's data, started by hand
 setup_project.py        Installs and checks everything
 run.bat, run.sh         Start the app
 notebooks/

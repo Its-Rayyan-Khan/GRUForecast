@@ -64,12 +64,12 @@ const STEPS = [
 const NETWORK = ['network', 'Full network'] as const
 
 export function HowView({ tickers, symbol, onPick, info, stats }: Props) {
-  const { data, error, loading } = useLoad(load, symbol)
+  const { data, error, retry, loading } = useLoad(load, symbol)
   return (
     <div className="space-y-5">
       <SectionNav label={data ? `${data.inner.ticker} forecast` : 'Calculation'} sections={data ? [...STEPS, NETWORK] : [NETWORK]} />
       <StockPicker tickers={tickers} symbol={symbol} onPick={onPick} />
-      {error && <ErrorNote>{error}</ErrorNote>}
+      {error && <ErrorNote retry={retry}>{error}</ErrorNote>}
       {data ? (
         <div className={loading ? 'space-y-5 opacity-50' : 'space-y-5'} aria-busy={loading}>
           <Steps key={data.inner.ticker} {...data} />

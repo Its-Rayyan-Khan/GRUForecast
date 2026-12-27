@@ -4,14 +4,22 @@ import type { Comparison, Direction, Explanation, ModelInfo, ModelPaths, ModelSt
 /** Forecasts saved by backend/export_saved.py, for a website without a backend. */
 export class SavedError extends Error {}
 
+/** The stock is not among the saved ones, so loading again cannot help. */
+export class NotSavedError extends SavedError {}
+
 const files: Record<string, Promise<unknown>> = {}
 
 function load<T>(name: string): Promise<T> {
-  files[name] ??= fetch(`${import.meta.env.BASE_URL}saved/${name}.json`).then((response) => {
-    if (response.ok) return response.json()
-    delete files[name]
-    throw new SavedError('The saved forecasts did not load. Reload the page.')
-  })
+  files[name] ??= fetch(`${import.meta.env.BASE_URL}saved/${name}.json`)
+    .then((response) => {
+      if (!response.ok) throw new Error(`HTTP ${response.status}`)
+      return response.json()
+    })
+    .catch(() => {
+      // Forget the failure, so that the next request tries again.
+      delete files[name]
+      throw new SavedError('The saved forecasts did not load. Check your internet connection.')
+    })
   return files[name] as Promise<T>
 }
 
@@ -19,7 +27,7 @@ async function pick<T>(name: string, ticker: string): Promise<T> {
   const all = await load<Record<string, T>>(name)
   const found = all[ticker.trim().toUpperCase()]
   if (found) return found
-  throw new SavedError(
+  throw new NotSavedError(
     `${ticker.toUpperCase()} is not on this website, which holds ${Object.keys(all).join(', ')}. The full app takes any stock with a Twelve Data key.`
   )
 }

@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState } from 'react'
 import { Moon, Sun } from 'lucide-react'
 
 import { CompareView } from '@/components/CompareView'
+import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { ForecastView } from '@/components/ForecastView'
 import { HowView } from '@/components/HowView'
 import { ModelsView } from '@/components/ModelsView'
@@ -14,18 +15,49 @@ const AnalysisView = lazy(() => import('@/components/AnalysisView'))
 
 type Theme = 'dark' | 'light'
 
+const PAGES = ['forecast', 'stocks', 'models', 'analysis', 'how', 'why']
+
+/** The page named in the address, such as /#analysis. */
+function pageInAddress() {
+  const name = window.location.hash.slice(1)
+  return PAGES.includes(name) ? name : 'forecast'
+}
+
 function App() {
   const [theme, setTheme] = useState<Theme>(document.documentElement.dataset.theme === 'light' ? 'light' : 'dark')
   const [tickers, setTickers] = useState<Tickers | null>(null)
   const [model, setModel] = useState<{ info: ModelInfo; stats: ModelStats } | null>(null)
   const [symbol, setSymbol] = useState('NVDA')
-  const [tab, setTab] = useState('forecast')
+  const [tab, setTab] = useState(pageInAddress)
 
   useEffect(() => {
     // If these fail, the forecast view reports that the server is unreachable.
     getTickers().then(setTickers, () => {})
     getModel().then(setModel, () => {})
   }, [])
+
+  useEffect(() => {
+    const follow = () => setTab(pageInAddress())
+    window.addEventListener('popstate', follow)
+    return () => window.removeEventListener('popstate', follow)
+  }, [])
+
+  // On a phone the tabs scroll sideways; keep the open one in view.
+  useEffect(() => {
+    const list = document.querySelector('header [role=tablist]')
+    const open = list?.querySelector('[data-state=active]')
+    if (!list || !open) return
+    const [outer, inner] = [list.getBoundingClientRect(), open.getBoundingClientRect()]
+    list.scrollLeft += inner.left - outer.left - (outer.width - inner.width) / 2
+  }, [tab])
+
+  // The address remembers the page, so that reload, Back and shared links work.
+  const openPage = (page: string) => {
+    if (page === tab) return
+    setTab(page)
+    const { pathname, search } = window.location
+    window.history.pushState(null, '', page === 'forecast' ? pathname + search : `#${page}`)
+  }
 
   const toggleTheme = () => {
     const next = theme === 'dark' ? 'light' : 'dark'
@@ -41,16 +73,14 @@ function App() {
   const shared = { tickers, stats: model?.stats ?? null, symbol, onPick: setSymbol }
 
   return (
-    <Tabs value={tab} onValueChange={setTab} className="flex min-h-screen flex-col">
+    <Tabs value={tab} onValueChange={openPage} className="flex min-h-screen flex-col">
       <header className="border-b bg-surface">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-8 px-4 sm:px-6">
           <button
             type="button"
-            onClick={(event) => {
-              setTab('forecast')
+            onClick={() => {
+              openPage('forecast')
               window.scrollTo({ top: 0 })
-              // On a phone the tabs scroll sideways; bring Forecast back into view.
-              event.currentTarget.parentElement?.querySelector('[role=tablist]')?.scrollTo({ left: 0 })
             }}
             aria-label="Hybrid GRU-Attention, go to the forecast page"
             title="Go to the forecast page"
@@ -85,27 +115,39 @@ function App() {
       </header>
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6">
         <TabsContent value="forecast" forceMount className="data-[state=inactive]:hidden">
-          <ForecastView {...shared} />
+          <ErrorBoundary>
+            <ForecastView {...shared} />
+          </ErrorBoundary>
         </TabsContent>
         <TabsContent value="stocks">
-          <h1 className="sr-only">Compare stocks</h1>
-          <CompareView tickers={tickers} />
+          <ErrorBoundary>
+            <h1 className="sr-only">Compare stocks</h1>
+            <CompareView tickers={tickers} />
+          </ErrorBoundary>
         </TabsContent>
         <TabsContent value="models">
-          <h1 className="sr-only">Models</h1>
-          <ModelsView {...shared} />
+          <ErrorBoundary>
+            <h1 className="sr-only">Models</h1>
+            <ModelsView {...shared} />
+          </ErrorBoundary>
         </TabsContent>
         <TabsContent value="analysis">
-          <Suspense fallback={<Skeleton className="h-[640px]" />}>
-            <AnalysisView />
-          </Suspense>
+          <ErrorBoundary>
+            <Suspense fallback={<Skeleton className="h-[640px]" />}>
+              <AnalysisView />
+            </Suspense>
+          </ErrorBoundary>
         </TabsContent>
         <TabsContent value="why">
-          <WhyView stats={model?.stats ?? null} />
+          <ErrorBoundary>
+            <WhyView stats={model?.stats ?? null} />
+          </ErrorBoundary>
         </TabsContent>
         <TabsContent value="how">
-          <h1 className="sr-only">How it works</h1>
-          <HowView {...shared} info={model?.info ?? null} stats={model?.stats ?? null} />
+          <ErrorBoundary>
+            <h1 className="sr-only">How it works</h1>
+            <HowView {...shared} info={model?.info ?? null} stats={model?.stats ?? null} />
+          </ErrorBoundary>
         </TabsContent>
       </main>
       <footer className="border-t">

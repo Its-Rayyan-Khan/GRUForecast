@@ -41,7 +41,7 @@ type Props = {
 export function ForecastView({ tickers, stats, symbol, onPick }: Props) {
   const [days, setDays] = useState(30)
   const load = useCallback((ticker: string) => predict(ticker, days), [days])
-  const { data, error, loading } = useLoad(load, symbol)
+  const { data, error, retry, loading } = useLoad(load, symbol)
 
   return (
     <div className="space-y-5">
@@ -51,7 +51,7 @@ export function ForecastView({ tickers, stats, symbol, onPick }: Props) {
           <HorizonPicker value={days} onChange={setDays} />
         </div>
       </div>
-      {error && <ErrorNote>{error}</ErrorNote>}
+      {error && <ErrorNote retry={retry}>{error}</ErrorNote>}
       {data ? (
         <Result prediction={data} stale={loading || Boolean(error)} stats={stats} />
       ) : (
