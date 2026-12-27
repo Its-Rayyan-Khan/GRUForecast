@@ -83,6 +83,8 @@ npm install
 npm run dev
 ```
 
+GitHub runs the tests, the linter and the website build on every push to `main` (`.github/workflows/checks.yml`).
+
 After a change, rebuild the version that the backend serves and commit `frontend/dist`:
 
 ```bash

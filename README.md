@@ -25,7 +25,7 @@ A neural network that predicts a low, an expected and a high price for each of t
 | **How it works** | The whole calculation with the network's real numbers, and how the network learned |
 | **Why hybrid** | Where the model beats the others and by how much, what each of its parts adds, and where it does not win |
 
-It uses live prices with a free data key, and saved prices of 81 stocks without one. The [live demo](https://gru-forecast.vercel.app) shows 20 stocks with saved prices up to 24 December 2026. It works on phones and computers, in a dark and a light theme.
+It uses live prices with a free data key, and saved prices of 81 stocks without one. The [live demo](https://gru-forecast.vercel.app) shows 20 stocks with saved prices up to 24 December 2026. It works on phones and computers, in a dark and a light theme. Each page has its own link, for example [Analysis](https://gru-forecast.vercel.app/#analysis) or [Why hybrid](https://gru-forecast.vercel.app/#why).
 
 ## Quick start
 
