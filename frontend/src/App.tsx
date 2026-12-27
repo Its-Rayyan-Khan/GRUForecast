@@ -19,6 +19,7 @@ function App() {
   const [tickers, setTickers] = useState<Tickers | null>(null)
   const [model, setModel] = useState<{ info: ModelInfo; stats: ModelStats } | null>(null)
   const [symbol, setSymbol] = useState('NVDA')
+  const [tab, setTab] = useState('forecast')
 
   useEffect(() => {
     // If these fail, the forecast view reports that the server is unreachable.
@@ -40,13 +41,28 @@ function App() {
   const shared = { tickers, stats: model?.stats ?? null, symbol, onPick: setSymbol }
 
   return (
-    <Tabs defaultValue="forecast" className="flex min-h-screen flex-col">
+    <Tabs value={tab} onValueChange={setTab} className="flex min-h-screen flex-col">
       <header className="border-b bg-surface">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-8 px-4 sm:px-6">
-          <div className="flex items-center gap-2.5 py-3">
-            <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" className="size-8" />
+          <button
+            type="button"
+            onClick={(event) => {
+              setTab('forecast')
+              window.scrollTo({ top: 0 })
+              // On a phone the tabs scroll sideways; bring Forecast back into view.
+              event.currentTarget.parentElement?.querySelector('[role=tablist]')?.scrollTo({ left: 0 })
+            }}
+            aria-label="Hybrid GRU-Attention, go to the forecast page"
+            title="Go to the forecast page"
+            className="group -mx-2 my-1.5 flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 transition-colors hover:bg-raised active:opacity-80"
+          >
+            <img
+              src={`${import.meta.env.BASE_URL}favicon.svg`}
+              alt=""
+              className="size-8 transition-transform motion-safe:group-hover:scale-105"
+            />
             <span className="text-lg font-semibold tracking-tight">Hybrid GRU-Attention</span>
-          </div>
+          </button>
           <TabsList className="order-last w-full max-md:overflow-x-auto md:order-none md:w-auto md:self-end">
             <TabsTrigger value="forecast">Forecast</TabsTrigger>
             <TabsTrigger value="stocks">Stocks</TabsTrigger>
