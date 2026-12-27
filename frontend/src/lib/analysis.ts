@@ -52,6 +52,9 @@ export type Scope = {
   rose_percent: number
   models: Scored[]
   luck: { id: TestedId; lead: number; low: number; high: number; ahead_percent: number }[]
+  /** Share of single forecasts, averaged over their 30 days, on which the hybrid model was closer. */
+  closer_percent: Record<TestedId, number>
+  months: { month: string; forecasts: number; mape: Record<TestedId, number> }[]
   calls: { every: number; actual: number[]; expected: Record<TestedId, number[]> }
   regimes: {
     forecasts: number
@@ -250,4 +253,44 @@ export function place(models: Scored[], metric: Metric, id: TestedId) {
     const value = m.scores[metric.id]
     return value != null && (metric.higher ? value > own : value < own)
   }).length
+}
+
+export type Margin = {
+  id: TestedId
+  error: number
+  /** How far the hybrid model's average error is below this one, in percentage points and in percent. */
+  points: number
+  lead: number
+  low: number
+  high: number
+  certain: number
+  /** Stocks and single forecasts on which the hybrid model is the closer of the two. */
+  stocks: number
+  closer: number
+  /** The same lead on forecast day 30 and in the worst tenth of the forecasts. */
+  late: number
+  worst: number
+}
+
+/** The hybrid model against each other method, the widest lead first. */
+export function margins(scope: Scope, stocks: Analysis['stocks']): Margin[] {
+  const hybrid = byId(scope.models, 'hybrid')
+  const each = Object.values(stocks)
+  return RIVALS.map((id) => {
+    const other = byId(scope.models, id)
+    const luck = scope.luck.find((l) => l.id === id)!
+    return {
+      id,
+      error: other.scores.mape!,
+      points: other.scores.mape! - hybrid.scores.mape!,
+      lead: luck.lead,
+      low: luck.low,
+      high: luck.high,
+      certain: luck.ahead_percent,
+      stocks: each.filter((s) => s.hybrid < s[id]).length,
+      closer: scope.closer_percent[id],
+      late: lead(hybrid.days.mape[29], other.days.mape[29], false),
+      worst: lead(hybrid.spread.p90_size, other.spread.p90_size, false),
+    }
+  }).sort((a, b) => b.lead - a.lead)
 }

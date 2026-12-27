@@ -108,7 +108,10 @@ def test_all_five_models_forecast_30_days(client):
 
 def test_stats_tickers_and_health(client):
     stats = client.get("/api/model-stats").json()
-    assert set(stats) == {"backtest"}
+    assert set(stats) == {"backtest", "training", "designs"}
+    assert len(stats["training"]["loss"]) == len(stats["training"]["val_loss"])
+    assert set(stats["designs"]) == {"full", "attention", "from_last", "mirror"}
+    assert all([run["seed"] for run in runs] == [1, 2, 3] for runs in stats["designs"].values())
     assert all(len(m["horizons"]) == 30 for m in stats["backtest"]["models"])
     tickers = client.get("/api/tickers").json()
     assert tickers["live"] is False and set(tickers["main"]) <= set(tickers["snapshots"])

@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 
 import { Change, ErrorNote, StockPicker } from '@/components/shared'
+import { Equation } from '@/components/Equation'
+import { Training } from '@/components/Training'
 import { Card } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
-import { explain, predict, type Explanation, type ModelInfo, type Prediction, type Tickers } from '@/lib/api'
+import { explain, predict, type Explanation, type ModelInfo, type ModelStats, type Prediction, type Tickers } from '@/lib/api'
 import { money, shortDate } from '@/lib/format'
+import { brackets, guessed, n, o, over, root, sub, sum, sup, tilde, v, word } from '@/lib/math'
 import { useLoad } from '@/lib/useLoad'
 import { OUTLOOK } from '@/lib/outlook'
 
@@ -22,6 +25,18 @@ const LAYERS: Record<string, [string, string]> = {
 /** The last layer is an Add too: it puts the predicted change on top of the last price. */
 const OUTPUT: [string, string] = ['Output', 'Last price plus change: low, expected and high for each day']
 
+const low = sub(v('p'), word('low'))
+const high = sub(v('p'), word('high'))
+const time = (name: string) => sub(v(name), v('t'))
+const MATH = {
+  scale: `${time('x')}${o('=')}${over(`${time('p')}${o('−')}${low}`, `${high}${o('−')}${low}`)}`,
+  memory: `${time('h')}${o('=')}${time('z')}${o('⊙')}${sub(v('h'), `${v('t')}${o('−')}${n(1)}`)}${o('+')}${brackets(`${n(1)}${o('−')}${time('z')}`)}${o('⊙')}${sub(tilde(v('h')), v('t'))}`,
+  attention: `${v('A')}${o('=')}${word('softmax')}${brackets(over(`${v('Q')}${sup(v('K'), v('T'))}`, root(sub(v('d'), v('k')))))}${o(',')}<mspace width="0.6em"/>${sub(v('d'), v('k'))}${o('=')}${n(16)}`,
+  output: `${sub(guessed, n(30))}${o('=')}${sub(v('x'), n(100))}${o('+')}${sum(`${v('j')}${o('=')}${n(1)}`, n(64))}${sub(v('w'), v('j'))}${sub(v('s'), v('j'))}${o('+')}${v('b')}`,
+  money: `${word('price')}${o('=')}${guessed}${brackets(`${high}${o('−')}${low}`)}${o('+')}${low}`,
+  odds: `${v('P')}${brackets(word('rise'))}${o('=')}${n(1)}${o('−')}${v('Φ')}${brackets(over(`${word('today')}${o('−')}${word('expected')}`, v('σ')))}`,
+}
+
 type Data = { inner: Explanation; forecast: Prediction }
 
 const load = async (ticker: string): Promise<Data> => {
@@ -33,9 +48,9 @@ const argMax = (values: number[]) => values.indexOf(Math.max(...values))
 /** A signed number with a real minus sign. */
 const num = (value: number, digits = 3) => value.toFixed(digits).replace('-', '−')
 
-type Props = { tickers: Tickers | null; symbol: string; onPick: (symbol: string) => void; info: ModelInfo | null }
+type Props = { tickers: Tickers | null; symbol: string; onPick: (symbol: string) => void; info: ModelInfo | null; stats: ModelStats | null }
 
-export function HowView({ tickers, symbol, onPick, info }: Props) {
+export function HowView({ tickers, symbol, onPick, info, stats }: Props) {
   const { data, error, loading } = useLoad(load, symbol)
   return (
     <div className="space-y-5">
@@ -48,6 +63,7 @@ export function HowView({ tickers, symbol, onPick, info }: Props) {
       ) : (
         loading && <Skeleton className="h-[640px]" />
       )}
+      {data && stats && <Training scaled={data.inner.scaled} ticker={data.inner.ticker} training={stats.training} />}
       {info && <Architecture info={info} />}
     </div>
   )
@@ -112,6 +128,7 @@ function Steps({ inner, forecast }: Data) {
         note={`A $20 stock and a $700 stock must look alike to one shared model. So each price is placed between the lowest (0) and highest (1) close of the last ${scaling.days} days.`}
         math={
           <Formula
+            math={MATH.scale}
             rule="scaled = (price − lowest) ÷ (highest − lowest)"
             lines={[
               `(${closes[day].toFixed(2)} − ${scaling.low.toFixed(2)}) ÷ (${scaling.high.toFixed(2)} − ${scaling.low.toFixed(2)})`,
@@ -133,6 +150,7 @@ function Steps({ inner, forecast }: Data) {
         math={
           <Formula
             title={`Cell ${gates.cell}, the strongest at the last close`}
+            math={MATH.memory}
             rule="memory = update × old memory + (1 − update) × new idea"
             lines={[
               `update gate ${num(gates.update[day])}, reset gate ${num(gates.reset[day])}`,
@@ -158,6 +176,7 @@ function Steps({ inner, forecast }: Data) {
         }`}
         math={
           <Formula
+            math={MATH.attention}
             rule="attention = softmax(query × key ÷ √16)"
             lines={attention.map((head, i) => `head ${i + 1} gives this day ${(head[day] * 100).toFixed(1)}%`)}
             result={`${(share[day] * 100).toFixed(1)}% average`}
@@ -179,6 +198,7 @@ function Steps({ inner, forecast }: Data) {
         note="A second GRU reads the attended days and ends with 64 summary numbers. Each is multiplied by a trained weight. Together they give the change from the last price: bars above the line push the day-30 expected price up, bars below push it down."
         math={
           <Formula
+            math={MATH.output}
             rule="output = last price + sum of (summary × weight) + bias"
             lines={[`${num(dense.last, 4)} + ${num(pushUp, 4)} − ${num(-pushDown, 4)} + (${num(dense.bias, 4)})`]}
             result={num(dense.last + pushUp + pushDown + dense.bias, 4)}
@@ -195,6 +215,7 @@ function Steps({ inner, forecast }: Data) {
         note="The same layer gives a low and a high number too. Those two are moved apart by the small amount that made the range hold in testing. Then step 1 is reversed."
         math={
           <Formula
+            math={MATH.money}
             rule="price = scaled × (highest − lowest) + lowest"
             lines={[`${num(calibrated[end][1], 4)} × ${range.toFixed(2)} + ${scaling.low.toFixed(2)}`]}
             result={cash(forecast.quantiles.q50[end])}
@@ -230,9 +251,11 @@ function Steps({ inner, forecast }: Data) {
         note="The three prices describe a bell-shaped curve of possible outcomes on day 30. The part of the curve above today’s price is the model’s odds of a rise. Within 5 points of 50% the app says “no clear direction”."
         math={
           <Formula
+            math={MATH.odds}
             rule="odds of a rise = area of the curve above today’s price"
             lines={[`today ${cash(forecast.current_price)}, expected ${cash(forecast.quantiles.q50[end])}`]}
             result={`${up.toFixed(1)}%, ${OUTLOOK[direction].label.toLowerCase()}`}
+            after="Φ is the area under the bell curve. σ is the distance from the expected to the low or high price, divided by 1.28."
           />
         }
       >
@@ -261,12 +284,13 @@ function Step({ number, title, note, math, children }: StepProps) {
   )
 }
 
-type FormulaProps = { title?: string; rule: string; lines: string[]; result: string; after?: string }
+type FormulaProps = { title?: string; math: string; rule: string; lines: string[]; result: string; after?: string }
 
-function Formula({ title, rule, lines, result, after }: FormulaProps) {
+function Formula({ title, math, rule, lines, result, after }: FormulaProps) {
   return (
     <div className="rounded-lg bg-raised p-4 text-sm tabular-nums">
       {title && <p className="mb-1 text-muted">{title}</p>}
+      <Equation label={rule} className="mb-2 text-base">{math}</Equation>
       <p className="font-medium">{rule}</p>
       {lines.map((line) => (
         <p key={line} className="mt-1 text-muted">
@@ -352,12 +376,45 @@ function Bell({ forecast }: { forecast: Prediction }) {
   )
 }
 
+const FLOW: [string, string, string][] = [
+  ['Input', '100 × 1', '100 scaled closes'],
+  ['GRU', '100 × 64', '64 memory cells per day'],
+  ['Attention', '100 × 64', '4 heads, added to the GRU'],
+  ['Second GRU', '64', 'One summary of all days'],
+  ['Dense', '30 × 3', 'Low, expected, high change'],
+  ['Add last price', '30 × 3', 'The finished forecast'],
+]
+
+/** How the size of the data changes on its way through the network. */
+function Flow() {
+  return (
+    <figure>
+      <ol className="grid gap-x-7 gap-y-3 sm:grid-cols-2 md:grid-cols-6">
+        {FLOW.map(([name, shape, text], i) => (
+          <li key={name} className={`relative rounded-xl p-4 ${i === 0 || i === FLOW.length - 1 ? 'bg-series/15' : 'bg-raised'}`}>
+            <p className="text-sm font-medium">{name}</p>
+            <p className="mt-1 text-lg font-semibold whitespace-nowrap tabular-nums">{shape}</p>
+            <p className="mt-1 text-sm text-muted">{text}</p>
+            {i > 0 && <span className="absolute top-1/2 -left-5 hidden -translate-y-1/2 text-muted md:block" aria-hidden>→</span>}
+          </li>
+        ))}
+      </ol>
+      <figcaption className="mt-3 text-sm text-muted">
+        <span className="mx-[8.333%] hidden h-4 rounded-b-xl border-x-2 border-b-2 border-series/60 md:block" aria-hidden />
+        <span className="block md:mt-2 md:text-center">The last price skips all layers and goes straight from the input to the final step.</span>
+      </figcaption>
+    </figure>
+  )
+}
+
 function Architecture({ info }: { info: ModelInfo }) {
   return (
     <Card
       title="The full network"
       note={`${info.parameters.toLocaleString('en-US')} trained weights, read from the loaded model. Training penalises a wrong low, expected or high number differently (pinball loss), which is how it learns a range instead of a single price.`}
     >
+      <Flow />
+      <h3 className="mt-9 mb-4 text-sm font-medium">Layer by layer, with the number of weights</h3>
       <ol>
         {info.layers.map((layer, i) => {
           const output = i === info.layers.length - 1 && layer.type === 'Add'

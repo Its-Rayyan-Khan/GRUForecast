@@ -2,13 +2,18 @@ import type { ReactNode } from 'react'
 import { Check, Minus } from 'lucide-react'
 
 import { Lines } from '@/components/analysis/Lines'
+import { LeadByDay, MarginFormulas } from '@/components/analysis/Margins'
+import { Equation } from '@/components/Equation'
+import { Dot, Rule } from '@/components/analysis/parts'
 import { ErrorNote } from '@/components/shared'
 import { Card } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
-import { byId, compareErrors, lead, TESTED, TESTED_IDS, type Analysis, type Scope, type ScoreId } from '@/lib/analysis'
-import { getAnalysis, type ModelId, type ModelStats, type TestedModel } from '@/lib/api'
+import { byId, compareErrors, lead, margins, TESTED, TESTED_IDS, type Analysis, type Scope, type ScoreId } from '@/lib/analysis'
+import { getAnalysis, type DesignId, type DesignRun, type ModelId, type ModelStats, type TestedModel } from '@/lib/api'
 import { shortDate } from '@/lib/format'
+import { guessed, n, o, sub, sup, v } from '@/lib/math'
 import { MODELS } from '@/lib/models'
+import { signed } from '@/lib/chart'
 import { useLoad } from '@/lib/useLoad'
 
 const color = (id: TestedModel['id']) => (id === 'naive' ? 'var(--muted)' : MODELS[id].color)
@@ -30,9 +35,15 @@ export function WhyView({ stats }: { stats: ModelStats | null }) {
     <div className="space-y-5">
       <ErrorGaps models={models} scope={all} period={analysis.period} />
 
+      <HeadToHead scope={all} stocks={analysis.stocks} />
+
       <Design />
 
+      <Parts designs={stats.designs} />
+
       <Horizon models={models} />
+
+      <LeadByDay scope={all} />
 
       <RiseCalls scope={all} />
 
@@ -102,6 +113,175 @@ export function WhyView({ stats }: { stats: ModelStats | null }) {
         </p>
       </Card>
     </div>
+  )
+}
+
+/** One card per rival: the margin, how safe it is and on how many stocks it holds. */
+function HeadToHead({ scope, stocks }: { scope: Scope; stocks: Analysis['stocks'] }) {
+  const rows = margins(scope, stocks)
+  return (
+    <Card
+      title="By how much is it better, model by model"
+      note="The large number shows how much lower the hybrid model’s average error is than the other one’s."
+    >
+      <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        {rows.map((m) => (
+          <li key={m.id} className="rounded-xl border p-4">
+            <p className="flex items-center gap-2 text-sm font-medium">
+              <Dot id={m.id} />
+              {TESTED[m.id].name}
+            </p>
+            <p className="mt-2 text-3xl font-semibold tracking-tight tabular-nums">{signed(m.lead)}</p>
+            <p className="text-sm text-muted tabular-nums">
+              {m.error.toFixed(2)}% → {(m.error - m.points).toFixed(2)}%
+            </p>
+            <dl className="mt-4 space-y-3 text-sm tabular-nums">
+              <Share name="Closer on" value={`${m.stocks} of ${scope.stocks} stocks`} share={(m.stocks / scope.stocks) * 100} />
+              <Share name="Holds in" value={`${m.certain.toFixed(0)}% of re-runs`} share={m.certain} />
+              <div className="flex justify-between gap-2">
+                <dt className="text-muted">On day 30</dt>
+                <dd className="font-medium">{signed(m.late)}</dd>
+              </div>
+              <div className="flex justify-between gap-2">
+                <dt className="text-muted">In bad cases</dt>
+                <dd className="font-medium">{signed(m.worst)}</dd>
+              </div>
+            </dl>
+          </li>
+        ))}
+      </ul>
+      <div className="mt-6">
+        <MarginFormulas scope={scope} id={rows[0].id} />
+      </div>
+      <p className="mt-4 max-w-[95ch] text-sm text-muted">
+        A re-run draws the test days again at random, 4,000 times in all. The more often the lead holds, the less it looks like
+        luck. Bad cases are the misses that only 1 in 10 forecasts exceeds.
+      </p>
+    </Card>
+  )
+}
+
+function Share({ name, value, share }: { name: string; value: string; share: number }) {
+  return (
+    <div>
+      <div className="flex justify-between gap-2">
+        <dt className="text-muted">{name}</dt>
+        <dd className="text-right font-medium whitespace-nowrap">{value}</dd>
+      </div>
+      <span className="relative mt-1.5 block h-1.5 rounded-full bg-raised" aria-hidden>
+        <span className="block h-full rounded-full bg-series" style={{ width: `${share}%` }} />
+        <span className="absolute -inset-y-0.5 left-1/2 w-px bg-muted" />
+      </span>
+    </div>
+  )
+}
+
+const VERSIONS: { id: DesignId; name: string; text: string }[] = [
+  { id: 'full', name: 'Full hybrid model', text: 'The design on this website' },
+  { id: 'from_last', name: 'Without the last price link', text: 'It must predict the price itself, not the change' },
+  { id: 'mirror', name: 'Without mirrored prices', text: 'It learns from the real prices only' },
+  { id: 'attention', name: 'Without attention', text: 'The two GRU layers follow each other directly' },
+]
+const SPANS = [
+  { key: '2025', name: 'July to December 2025' },
+  { key: '2026', name: 'January to April 2026' },
+] as const
+
+const average = (values: number[]) => values.reduce((a, b) => a + b, 0) / values.length
+
+/** The model trained again with one part removed at a time. */
+function Parts({ designs }: { designs: Record<DesignId, DesignRun[]> }) {
+  const mean = (id: DesignId, key: '2025' | '2026') => average(designs[id].map((r) => r[key].mape))
+  const both = (id: DesignId) => (mean(id, '2025') + mean(id, '2026')) / 2
+  const cost = (id: DesignId) => lead(both('full'), both(id), false)
+  const removed = VERSIONS.slice(1)
+  const most = [...removed].sort((a, b) => cost(b.id) - cost(a.id))[0]
+  return (
+    <Card
+      title="What does each part add?"
+      note={`To find out, the model was trained again with one part removed, ${designs.full.length} times each from different random starts. All were scored on the months before the final test, so that the test stays fair.`}
+    >
+      <div className="grid gap-3 md:grid-cols-2">
+        <Rule title="Start from today’s price" note="Δ is the only thing the network predicts. Without any learning it already equals “no change”, so all its weights can work on the movement.">
+          <Equation label="Forecast of day d equals last price plus the predicted change of day d">
+            {`${sub(guessed, v('d'))}${o('=')}${sub(v('x'), n(100))}${o('+')}${sub(o('Δ'), v('d'))}`}
+          </Equation>
+        </Rule>
+        <Rule title="Mirrored prices" note="Each history can also appear upside down, so rises and falls are equally common while it learns.">
+          <Equation label="Mirrored price equals 1 minus price">{`${sup(sub(v('x'), v('t')), o('′'))}${o('=')}${n(1)}${o('−')}${sub(v('x'), v('t'))}`}</Equation>
+        </Rule>
+      </div>
+      <div className="mt-7 grid gap-x-10 gap-y-8 lg:grid-cols-2">
+        {SPANS.map(({ key, name }) => {
+          const all = VERSIONS.flatMap(({ id }) => designs[id].map((r) => r[key].mape))
+          const repeat = designs.full[0][key].no_change
+          const [low, high] = [Math.min(...all, repeat), Math.max(...all, repeat)]
+          const pad = (high - low) * 0.08
+          const at = (value: number) => ((value - low + pad) / (high - low + 2 * pad)) * 100
+          return (
+            <div key={key} className="min-w-0">
+              <h3 className="text-sm font-medium">{name}</h3>
+              <p className="text-sm text-muted">Average error, {designs.full[0][key].forecasts.toLocaleString('en-US')} forecasts. Further left is better.</p>
+              <ul className="relative mt-4 space-y-4">
+                {VERSIONS.map(({ id, name, text }) => (
+                  <li key={id}>
+                    <span className="flex justify-between gap-3 text-sm">
+                      <span className={id === 'full' ? 'font-semibold' : ''}>{name}</span>
+                      <span className="font-semibold tabular-nums">{mean(id, key).toFixed(2)}%</span>
+                    </span>
+                    <span className="text-xs text-muted">{text}</span>
+                    <span className="relative mt-1.5 block h-4 rounded-full bg-raised" role="img" aria-label={`Single runs: ${designs[id].map((r) => `${r[key].mape.toFixed(2)}%`).join(', ')}`}>
+                      <span className="absolute inset-y-0 w-px bg-muted" style={{ left: `${at(repeat)}%` }} />
+                      {designs[id].map((r) => (
+                        <span
+                          key={r.seed}
+                          className={`absolute top-1/2 size-2.5 -translate-1/2 rounded-full ring-2 ring-raised ${id === 'full' ? 'bg-series' : 'bg-series-alt'}`}
+                          style={{ left: `${at(r[key].mape)}%` }}
+                          title={`Run ${r.seed}: ${r[key].mape.toFixed(2)}%`}
+                        />
+                      ))}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-3 text-xs text-muted">
+                Each dot is one training run, the number is their average. The thin line is repeating the last price, {repeat.toFixed(2)}%.
+              </p>
+            </div>
+          )
+        })}
+      </div>
+      <div className="mt-7 overflow-x-auto">
+        <table className="w-full min-w-[620px] text-sm tabular-nums">
+          <caption className="sr-only">Effect of each part on error and direction</caption>
+          <thead className="text-muted">
+            <tr>
+              {['Version', 'Weights', 'Average error', 'Full model better by', 'Direction right', 'Says “rise”'].map((head, i) => (
+                <th key={head} scope="col" className={`border-b px-3 py-2 font-medium first:pl-0 last:pr-0 ${i ? 'text-right' : 'text-left'}`}>{head}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {VERSIONS.map(({ id, name }) => {
+              const runs = designs[id].flatMap((r) => [r['2025'], r['2026']])
+              return (
+                <tr key={id} className={`border-b last:border-0 ${id === 'full' ? 'font-semibold' : ''}`}>
+                  <th scope="row" className="py-2 pr-3 text-left [font-weight:inherit]">{name}</th>
+                  <td className="px-3 text-right">{designs[id][0].parameters.toLocaleString('en-US')}</td>
+                  <td className="px-3 text-right">{both(id).toFixed(2)}%</td>
+                  <td className="px-3 text-right">{id === 'full' ? '–' : signed(cost(id))}</td>
+                  <td className="px-3 text-right">{average(runs.map((r) => r.direction)).toFixed(1)}%</td>
+                  <td className="pl-3 text-right">{average(runs.map((r) => r.called_rise)).toFixed(0)}% of the time</td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+      <p className="mt-4 max-w-[95ch] text-muted">
+        {cost(most.id) > 0 && `Removing one part hurts most here: “${most.name.toLowerCase()}”, where the full model’s error is ${cost(most.id).toFixed(1)}% lower. `}
+      </p>
+    </Card>
   )
 }
 

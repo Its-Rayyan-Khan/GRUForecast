@@ -57,8 +57,12 @@ def compare_models(
 
 @router.get("/model-stats")
 def get_model_stats():
-    """The main results of testing every model on the same unseen period."""
-    return {"backtest": _load("backtest.json")}
+    """The main results of testing every model on the same unseen period, and how the hybrid model was trained."""
+    return {
+        "backtest": _load("backtest.json"),
+        "training": _load("training_hybrid.json"),
+        "designs": _load("designs.json"),
+    }
 
 
 @router.get("/analysis")

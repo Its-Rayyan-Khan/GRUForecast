@@ -1,6 +1,7 @@
 import { Calls } from '@/components/analysis/Calls'
 import { Errors } from '@/components/analysis/Errors'
 import { Example } from '@/components/analysis/Example'
+import { Margins } from '@/components/analysis/Margins'
 import { Headline, Improvement } from '@/components/analysis/Overview'
 import { Regimes } from '@/components/analysis/Regimes'
 import { ScoreLab } from '@/components/analysis/ScoreLab'
@@ -16,6 +17,7 @@ import { useLoad } from '@/lib/useLoad'
 const SECTIONS = [
   ['summary', 'Summary'],
   ['improvement', 'Improvement'],
+  ['margins', 'Margins'],
   ['scores', 'Scores'],
   ['errors', 'Errors'],
   ['direction', 'Direction'],
@@ -34,6 +36,7 @@ export default function AnalysisView() {
   const parts = {
     summary: <Headline scope={scope} period={data.period} />,
     improvement: <Improvement scope={scope} />,
+    margins: <Margins scope={scope} stocks={data.stocks} />,
     scores: <ScoreLab scope={scope} />,
     errors: <Errors scope={scope} />,
     direction: <Calls scope={scope} />,

@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="frontend/public/favicon.svg" width="72" alt="">
+<img src="frontend/public/favicon.svg" width="96" alt="">
 
 # Hybrid GRU-Attention
 
@@ -20,10 +20,10 @@ A neural network that predicts a low, an expected and a high price for each of t
 |---|---|
 | **Forecast** | Three months of history, then the price if it falls, as expected, and if it rises, in dollars and percent. Below: the odds, the reasons and the track record |
 | **Stocks** | NVIDIA, Meta, Google, Amazon, Intel, AMD and Tesla side by side, or any seven stocks |
-| **Models** | The same forecast by five different models, and the equations behind each |
-| **Analysis** | 16 scores with their formulas and the numbers put into them, the hybrid model's lead in percent, and tests of errors, direction, trading, market moods and luck |
-| **How it works** | The whole calculation with the network's real numbers |
-| **Why hybrid** | Where the model beats the others, and where it does not |
+| **Models** | The same forecast by five different models, the margins between them, how each one learned, and the equations behind it |
+| **Analysis** | 16 scores with their formulas and the numbers put into them, the hybrid model's margin over every other model, by score, day and month, and tests of errors, direction, trading, market moods and luck |
+| **How it works** | The whole calculation with the network's real numbers, and how the network learned |
+| **Why hybrid** | Where the model beats the others and by how much, what each of its parts adds, and where it does not win |
 
 It uses live prices with a free data key, and saved prices of 81 stocks without one. The [live demo](https://gru-forecast.vercel.app) shows 20 stocks with saved prices up to 24 December 2026. It works on phones and computers, in a dark and a light theme.
 
@@ -111,7 +111,8 @@ backend/
   train_model.py        Trains the networks
   export_saved.py       Saves the forecasts for the online demo
   evaluate_model.py     Tests all models and calibrates the range
-  tests/                35 automated tests
+  compare_designs.py    Measures what each part of the hybrid adds
+  tests/                36 automated tests
 frontend/
   src/                  Website source
   dist/                 Built website, served by the backend
@@ -131,7 +132,7 @@ Stock_Predictor_Colab.ipynb   The original training notebook
 | `GET /api/models?ticker=NVDA` | The 30-day path of all five models |
 | `GET /api/reasons?ticker=NVDA` | What a forecast rests on |
 | `GET /api/explain?ticker=NVDA` | Every intermediate number of the calculation |
-| `GET /api/model-info`, `/api/model-stats` | Layers and weights; main test results |
+| `GET /api/model-info`, `/api/model-stats` | Layers and weights; main test results and training |
 | `GET /api/analysis` | Every score on the Analysis page, with the sums behind it |
 | `GET /api/tickers` | Available stocks |
 | `GET /health` | Whether the server is running |

@@ -46,12 +46,17 @@ def mirrored(windows: Windows) -> tuple[Windows, np.ndarray]:
     return both, np.concatenate([relative, relative])
 
 
-def train_hybrid(train: Windows, val: Windows, epochs: int) -> tuple[keras.Model, dict, int]:
-    keras.utils.set_random_seed(HYBRID_SEED)
+def train_hybrid(
+    train: Windows, val: Windows, epochs: int, seed: int = HYBRID_SEED, mirror: bool = True, **design: bool
+) -> tuple[keras.Model, dict, int]:
+    keras.utils.set_random_seed(seed)
     (train, weight), (val, val_weight) = mirrored(train), mirrored(val)
-    chosen = np.random.default_rng(HYBRID_SEED).permutation(len(train.inputs))[:HYBRID_WINDOWS]
+    if not mirror:  # the first half holds the windows as they are
+        half, val_half = np.arange(len(weight) // 2), np.arange(len(val_weight) // 2)
+        train, weight, val, val_weight = train.select(half), weight[half], val.select(val_half), val_weight[val_half]
+    chosen = np.random.default_rng(seed).permutation(len(train.inputs))[:HYBRID_WINDOWS]
     train, weight = train.select(chosen), weight[chosen]
-    model = build_hybrid()
+    model = build_hybrid(**design)
     model.compile(optimizer=keras.optimizers.Adam(3e-4), loss=quantile_loss)
     # quantile_loss returns one number per batch, so the weights only scale each batch by its
     # average; they do not weigh single windows.

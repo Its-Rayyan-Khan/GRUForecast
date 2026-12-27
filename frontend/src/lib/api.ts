@@ -117,7 +117,14 @@ export type ModelStats = {
     interval: { raw_coverage_percent: number; calibrated_coverage_percent: number }
     direction: { rose_percent: number; clear_calls: number; clear_correct_percent: number | null }
   }
+  training: { parameters: number; tickers: string[]; windows: number; train_until: string; loss: number[]; val_loss: number[] }
+  designs: Record<DesignId, DesignRun[]>
 }
+
+/** The full hybrid model, and versions of it with one part removed. */
+export type DesignId = 'full' | 'attention' | 'from_last' | 'mirror'
+type DesignScore = { mape: number; direction: number; called_rise: number; forecasts: number; no_change: number }
+export type DesignRun = { seed: number; parameters: number; best_epoch: number; '2025': DesignScore; '2026': DesignScore }
 
 // VITE_API_BASE points a separately hosted frontend at its backend.
 const http = axios.create({

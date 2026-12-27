@@ -109,6 +109,12 @@ Test all models and recalibrate the range:
 python evaluate_model.py
 ```
 
+Measure what each part of the hybrid model adds. It trains 12 versions, about two hours on one core, and changes only `models/designs.json`:
+
+```bash
+python compare_designs.py
+```
+
 Always run `evaluate_model.py` after changing the hybrid model, because the calibration belongs to one model file and is ignored for any other.
 
 ## 7. Put it online

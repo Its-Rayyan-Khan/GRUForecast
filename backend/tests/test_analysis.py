@@ -78,6 +78,16 @@ def test_analysis_agrees_with_the_backtest(client, saved):
             assert every["direction"] == pytest.approx(model["direction_percent"], abs=0.06)
 
 
+def test_months_and_stocks_add_up_to_the_average(saved):
+    scope = saved["scopes"]["all"]
+    assert sum(m["forecasts"] for m in scope["months"]) == scope["forecasts"]
+    for model in scope["models"]:
+        name, mape = model["id"], model["scores"]["mape"]
+        months = sum(m["mape"][name] * m["forecasts"] for m in scope["months"]) / scope["forecasts"]
+        assert months == pytest.approx(mape, abs=0.002)
+        assert np.mean([s[name] for s in saved["stocks"].values()]) == pytest.approx(mape, abs=0.002)
+
+
 def test_website_copy_matches_the_backend(saved):
     website = BACKEND.parent / "frontend" / "public" / "saved" / "analysis.json"
     assert json.loads(website.read_text()) == saved

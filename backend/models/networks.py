@@ -13,23 +13,28 @@ def compiled(model: keras.Model):
     return tf.function(lambda x: model(x, training=False), input_signature=signature)
 
 
-def build_hybrid(sequence_length: int = 100, horizon: int = 30) -> keras.Model:
+def build_hybrid(
+    sequence_length: int = 100, horizon: int = 30, attention: bool = True, from_last: bool = True
+) -> keras.Model:
     """Hybrid GRU-Attention: 60,442 parameters.
 
     The network predicts the change from the last price, which is added to every output, so an
     untrained network repeats today's price and training only has to learn the movement.
+    compare_designs.py switches `attention` or `from_last` off to measure what each one adds.
     """
     inputs = layers.Input(shape=(sequence_length, 1))
     x = layers.GRU(64, return_sequences=True)(inputs)
     x = layers.Dropout(0.25)(x)
-    attention = layers.MultiHeadAttention(num_heads=4, key_dim=16)(x, x)
-    x = layers.Add()([x, attention])
+    if attention:
+        x = layers.Add()([x, layers.MultiHeadAttention(num_heads=4, key_dim=16)(x, x)])
     x = layers.LayerNormalization()(x)
     x = layers.GRU(64)(x)
     x = layers.Dropout(0.25)(x)
-    small = keras.initializers.RandomNormal(stddev=1e-3)
-    x = layers.Dense(horizon * len(QUANTILES), kernel_initializer=small)(x)
+    start = keras.initializers.RandomNormal(stddev=1e-3) if from_last else "glorot_uniform"
+    x = layers.Dense(horizon * len(QUANTILES), kernel_initializer=start)(x)
     change = layers.Reshape((horizon, len(QUANTILES)))(x)
+    if not from_last:
+        return keras.Model(inputs, change, name="hybrid")
     last = layers.Cropping1D((sequence_length - 1, 0))(inputs)
     outputs = layers.Add()([change, last])  # (30, 3) + (1, 1): the same last price everywhere
     return keras.Model(inputs, outputs, name="hybrid")

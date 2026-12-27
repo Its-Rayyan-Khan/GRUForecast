@@ -1,11 +1,13 @@
 import { useState } from 'react'
 import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 
+import { MarginFormulas, MarginTable } from '@/components/analysis/Margins'
 import { Mathematics } from '@/components/Mathematics'
 import { Change, DataTable, ErrorNote, LegendKey, StockPicker } from '@/components/shared'
 import { Card } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
-import { compareModels, type ModelId, type ModelPaths, type ModelStats, type TestedModel, type Tickers } from '@/lib/api'
+import { compareModels, getAnalysis, type ModelId, type ModelPaths, type ModelStats, type TestedModel, type Tickers } from '@/lib/api'
+import { margins, TESTED } from '@/lib/analysis'
 import { axisMoney, money, percent, shortDate } from '@/lib/format'
 import { MODELS } from '@/lib/models'
 import { useLoad } from '@/lib/useLoad'
@@ -30,8 +32,76 @@ export function ModelsView({ tickers, stats, symbol, onPick }: Props) {
         loading && <Skeleton className="h-[560px]" />
       )}
       {stats && <Tested data={stats.backtest} />}
+      <Margin />
+      <Training stats={stats} />
       <Mathematics stats={stats} />
     </div>
+  )
+}
+
+/** The lead of the hybrid model over each other method. */
+function Margin() {
+  const { data } = useLoad(getAnalysis, 'analysis')
+  if (!data) return null
+  const scope = data.scopes.all
+  const rows = margins(scope, data.stocks)
+  const [first, last] = [rows[0], rows[rows.length - 1]]
+  return (
+    <Card
+      title={
+        last.lead > 0
+          ? `By how much is the hybrid model better? Its error is ${last.lead.toFixed(1)}% to ${first.lead.toFixed(1)}% lower`
+          : 'By how much is the hybrid model better?'
+      }
+      note={`Average error over all 30 forecast days on all ${scope.stocks} stocks. The widest margin is over the ${TESTED[first.id].name}, the narrowest over “${TESTED[last.id].name}”.`}
+    >
+      <MarginTable scope={scope} stocks={data.stocks} />
+      <div className="mt-6">
+        <MarginFormulas scope={scope} id={first.id} />
+      </div>
+    </Card>
+  )
+}
+
+/** What each model learned from, and how. */
+function Training({ stats }: { stats: ModelStats | null }) {
+  if (!stats) return null
+  const { training, backtest } = stats
+  const stocks = `${training.tickers.length}`
+  return (
+    <Card
+      title="How each model learned"
+      note="Same past prices as input, but a different way of learning. No model saw a price after June 2025 while learning."
+    >
+      <DataTable
+        caption="How each model was trained"
+        head={['Model', 'Stocks', 'Examples', 'Learns to minimise', 'Gives out', 'Learning rate']}
+        highlight={0}
+        rows={[
+          [MODELS.hybrid.name, stocks, `${training.windows.toLocaleString('en-US')}, real and mirrored`, 'Pinball loss', 'Change from today, 30 days × 3', '0.0003'],
+          [MODELS.gru.name, '51', '12,444', 'Squared error', 'Price, 30 days at once', '0.001'],
+          [MODELS.lstm.name, '51', '12,444', 'Squared error', 'Price, one day, repeated 30 times', '0.001'],
+          [MODELS.knn.name, '51', '1,778 stored', 'Nothing, it looks up', 'Average move of the 20 closest', '–'],
+          [MODELS.arima.name, '1', 'The last 100 days', 'Misfit to those days', 'Price, day by day', '–'],
+        ]}
+      />
+      <div className="mt-6 grid gap-x-10 gap-y-4 text-sm text-muted md:grid-cols-3">
+        <p>
+          <span className="block font-medium text-ink">More stocks</span>
+          The hybrid model learned from all {backtest.tickers} stocks, so it has seen more kinds of price patterns. The test days
+          were hidden from it like from the others.
+        </p>
+        <p>
+          <span className="block font-medium text-ink">Mirrored prices</span>
+          Its examples come from a pool in which every price history also appears upside down. A long rising market then no longer teaches it
+          that prices always rise.
+        </p>
+        <p>
+          <span className="block font-medium text-ink">Change, not price</span>
+          It only has to learn how far the price moves from today. The GRU and LSTM must first learn to repeat today’s price.
+        </p>
+      </div>
+    </Card>
   )
 }
 

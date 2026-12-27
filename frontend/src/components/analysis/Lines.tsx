@@ -17,11 +17,13 @@ type Props = {
   tickText?: (value: number) => string
   domain?: [number | 'auto', number | 'auto']
   reference?: { value: number; label?: string }
+  /** Marks one place on the x axis. */
+  mark?: { at: string | number; label: string }
   className?: string
 }
 
 /** The line chart used across the Analysis page, with a legend and one tooltip for all lines. */
-export function Lines({ label, series, x, ticks, xText, axisText = xText, yText, tickText = yText, domain, reference, className = 'h-72' }: Props) {
+export function Lines({ label, series, x, ticks, xText, axisText = xText, yText, tickText = yText, domain, reference, mark, className = 'h-72' }: Props) {
   const rows = x.map((at, i) => ({ at, ...Object.fromEntries(series.map((s) => [s.key, s.values[i]])) }))
   return (
     <div>
@@ -59,6 +61,14 @@ export function Lines({ label, series, x, ticks, xText, axisText = xText, yText,
                 stroke="var(--muted)"
                 strokeOpacity={0.7}
                 label={reference.label ? { value: reference.label, position: 'insideTopRight', fill: 'var(--muted)', fontSize: 12 } : undefined}
+              />
+            )}
+            {mark && (
+              <ReferenceLine
+                x={mark.at}
+                stroke="var(--muted)"
+                strokeDasharray="3 4"
+                label={{ value: mark.label, position: 'insideTopLeft', fill: 'var(--muted)', fontSize: 12 }}
               />
             )}
             {[...series].reverse().map((s) => (

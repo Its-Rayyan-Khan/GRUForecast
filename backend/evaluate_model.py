@@ -131,6 +131,8 @@ def analyse(provider, fit, test, scaled, scaled_fit, raw, widening) -> dict:
     actual, last = test.prices(test.targets), test.prices(test.inputs[:, [-1]])
     prices = {name: test.prices(path) for name, path in scaled.items()}
     errors = {name: np.abs(path / actual - 1) * 100 for name, path in prices.items()}
+    miss = {name: error.mean(axis=1) for name, error in errors.items()}  # one per forecast
+    months = test.start.astype("datetime64[M]")  # of the first forecast day
     rose = actual[:, -1] > last[:, 0]
     calls = {name: path[:, -1] > last[:, 0] for name, path in prices.items()}
 
@@ -194,6 +196,15 @@ def analyse(provider, fit, test, scaled, scaled_fit, raw, widening) -> dict:
                 {"id": name, **analysis.luck(errors["hybrid"][mask], errors[name][mask], test.start[mask])}
                 for name in NAMES
                 if name != "hybrid"
+            ],
+            "closer_percent": {n: (miss["hybrid"] < miss[n])[mask].mean() * 100 for n in NAMES if n != "hybrid"},
+            "months": [
+                {
+                    "month": str(month),
+                    "forecasts": int((mask & (months == month)).sum()),
+                    "mape": {n: errors[n][mask & (months == month)].mean() for n in NAMES},
+                }
+                for month in np.unique(months[mask])
             ],
             "calls": {
                 "every": thin,
