@@ -80,6 +80,17 @@ All models made the same 3,645 forecasts for 81 stocks, from May to December 202
 | No change (repeats the last price) | 9.51% | 5.99% | – | – |
 
 - **Where it wins:** the lowest average error, over all 81 stocks and on the seven main ones. Its error is 4.7% lower than the LSTM's, 3.7% lower than the GRU's and 0.7% lower than repeating the last price.
+- **By how much, and how surely:**
+
+| Hybrid compared with | Error lower by | On day 30 | Closer on | Lead held in 4,000 re-runs |
+|---|---:|---:|---:|---:|
+| Stacked LSTM | 4.7% | 6.9% | 43 of 81 stocks | 95% |
+| KNN | 4.0% | 5.4% | 51 of 81 | 99% |
+| Vanilla GRU | 3.7% | 4.1% | 51 of 81 | 94% |
+| ARIMA | 1.3% | 1.3% | 48 of 81 | 99% |
+| No change | 0.7% | 0.9% | 47 of 81 | 91% |
+
+- **What makes the difference:** retrained with one part removed, three times each, on the months before the test. Mirrored prices lower the error by 3.3% and starting from today's price by 1.0%. Attention changes practically nothing. In those months, repeating the last price was slightly closer than the hybrid, so that lead is the least certain one.
 - **What only it offers:** a range. The 80% range held the real price 83.7% of the time.
 - **Where it does not win:** calling rise or fall. It is right 51.5% of the time, the LSTM 56.7%, and always saying "rise" would be right 54.6%. Following its calls earned 4.7% over all 81 stocks, buying and holding 9.5%.
 - **Why:** its forecasts are cautious. The expected price stays close to today's, which keeps the error low but says little about direction.

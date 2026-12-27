@@ -202,6 +202,8 @@ function Parts({ designs }: { designs: Record<DesignId, DesignRun[]> }) {
   const cost = (id: DesignId) => lead(both('full'), both(id), false)
   const removed = VERSIONS.slice(1)
   const helps = removed.filter((version) => cost(version.id) >= 1).sort((a, b) => cost(b.id) - cost(a.id))
+  const single = (id: DesignId) => designs[id].map((r) => (r['2025'].mape + r['2026'].mape) / 2)
+  const unsure = helps.filter((version) => Math.min(...single(version.id)) <= Math.max(...single('full')))
   const repeats = SPANS.map(({ key }) => {
     const naive = designs.full[0][key].no_change
     return { naive, own: mean('full', key), gap: mean('full', key) - naive }
@@ -293,6 +295,7 @@ function Parts({ designs }: { designs: Record<DesignId, DesignRun[]> }) {
           <p>
             <span className="font-medium text-ink">What helps.</span>{' '}
             The error is lower with {helps.map((version) => `${WITH[version.id]} (${cost(version.id).toFixed(1)}%)`).join(' and with ')} than without.
+            {unsure.length > 0 && ` The effect of ${unsure.map((version) => WITH[version.id]).join(' and ')} is small: single runs with and without it overlap.`}
           </p>
         )}
         <p>

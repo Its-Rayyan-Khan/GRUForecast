@@ -106,7 +106,7 @@ function EveryScore({ scope }: { scope: Scope }) {
   return (
     <Card
       title={`By how much is it better? Ahead of ${TESTED[id].name} in ${ahead} of ${judged} scores`}
-      note="Every score side by side. Blue to the right: the hybrid model is better. Orange to the left: the other one is."
+      note="Every score side by side. Plus, or blue to the right, means that the hybrid model is better. Minus, or orange to the left, means that the other one is."
     >
       <ModelPills value={id} onChange={setId} />
       <div className="mt-5 overflow-x-auto">
@@ -154,7 +154,8 @@ function EveryScore({ scope }: { scope: Scope }) {
         </table>
       </div>
       <p className="mt-4 max-w-[90ch] text-sm text-muted">
-        A full bar stands for {widest}% or more. Accuracy moves little in percent because it is close to 100% for every model, so
+        <span className="max-sm:hidden">A full bar stands for {widest}% or more. </span>
+        Accuracy moves little in percent because it is close to 100% for every model, so
         the error scores show the same gap more clearly. MCC can be zero or negative, so a margin in percent has no meaning.
       </p>
       <div className="mt-5">
