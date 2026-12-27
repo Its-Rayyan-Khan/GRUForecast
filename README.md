@@ -64,7 +64,7 @@ $$L_\tau(y,\hat y)=\max\big(\tau\,(y-\hat y),\ (\tau-1)(y-\hat y)\big),\qquad \t
 
 4. **Calibration.** The outer prices are widened with conformal calibration, so that the 80% range is right about 80% of the time.
 
-The network has 60,442 weights, about a third of the LSTM it is compared with. The [project guide](docs/Hybrid-GRU-Attention-Project-Guide.pdf) explains every step with equations, diagrams and a worked example.
+The network has 60,442 weights, about a third of the LSTM it is compared with. The [project guide](docs/Hybrid-GRU-Attention-Project-Guide.pdf) explains every step with equations, diagrams and a worked example. The [training notebook](notebooks/Hybrid_GRU_Attention_Training.ipynb) ([PDF](notebooks/Hybrid_GRU_Attention_Training.pdf)) builds, trains and tests it step by step.
 
 ## Results
 
@@ -131,6 +131,7 @@ docs/                   Project guide (PDF) and images
 .github/workflows/      Updates the live demo, started by hand
 setup_project.py        Installs and checks everything
 run.bat, run.sh         Start the app
+notebooks/              Trains and tests the current model step by step (Jupyter and PDF)
 Stock_Predictor_Colab.ipynb   The original training notebook
 ```
 
