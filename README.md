@@ -131,8 +131,9 @@ docs/                   Project guide (PDF) and images
 .github/workflows/      Updates the live demo, started by hand
 setup_project.py        Installs and checks everything
 run.bat, run.sh         Start the app
-notebooks/              Trains and tests the current model step by step (Jupyter and PDF)
-Stock_Predictor_Colab.ipynb   The original training notebook
+notebooks/
+  Hybrid_GRU_Attention_Training   Trains and tests the current model (Jupyter and PDF)
+  Stock_Predictor_Colab.ipynb     The original training notebook
 ```
 
 ## API
