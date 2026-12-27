@@ -8,11 +8,11 @@ import { money, percent, plural, shortDate } from '@/lib/format'
 const MONTHS_3 = 63 // trading days
 
 /** Arrows and figures each keep their own edge, so they line up from row to row. */
-const Aligned = ({ value }: { value: number }) => <Change value={value} className="max-sm:gap-0.5 sm:w-[4.75rem] sm:justify-between" />
+const Aligned = ({ value }: { value: number }) => <Change value={value} className="max-sm:[&>svg]:hidden sm:w-[4.75rem] sm:justify-between" />
 
 function Table({ caption, head, children }: { caption: string; head: string[]; children: ReactNode }) {
   return (
-    <div className="max-h-[460px] overflow-y-auto [scrollbar-gutter:stable]">
+    <div className="scroll-slim max-h-[460px] overflow-y-auto pr-3 sm:pr-5">
       <table className="w-full table-fixed text-sm tabular-nums">
         <caption className="sr-only">{caption}</caption>
         <thead className="sticky top-0 z-[1] bg-surface text-muted">

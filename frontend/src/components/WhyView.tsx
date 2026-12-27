@@ -317,7 +317,7 @@ function StockGrid({ stocks }: { stocks: Analysis['stocks'] }) {
           </li>
         ))}
       </ul>
-      <div className="mt-7 max-h-[420px] overflow-auto" tabIndex={0} role="region" aria-label="Average error of every stock">
+      <div className="scroll-slim mt-7 max-h-[420px] overflow-auto pr-3 sm:pr-5" tabIndex={0} role="region" aria-label="Average error of every stock">
         <table className="w-full min-w-[620px] table-fixed text-sm tabular-nums">
           <caption className="sr-only">Average error per stock and model. The smallest in each row is highlighted.</caption>
           <thead className="sticky top-0 z-[1] bg-surface text-muted">
