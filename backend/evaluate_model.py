@@ -6,12 +6,14 @@ model was trained on prices up to 21 January 2026 and the baselines on prices be
 every later date is new to all of them. The 80% band is widened with split conformal
 calibration fitted up to the end of April, and everything is measured from May on.
 
-Usage: python evaluate_model.py   (writes models/calibration.json and models/backtest.json)
+Usage: python evaluate_model.py
+Writes models/calibration.json, models/backtest.json and models/analysis.json.
 """
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import time
 from concurrent.futures import ProcessPoolExecutor
 from multiprocessing import get_context
@@ -21,10 +23,13 @@ import numpy as np
 
 from data_providers.local_csv import LocalDataProvider
 from data_providers.ticker_universe import MAIN_TICKERS
+from models import analysis
 from models.baselines import load_baselines
 from models.dataset import HORIZON, LOOKBACK, between, build_windows
 from models.gru_forecaster import CLEAR_CALL, GRUForecaster, file_digest
 from models.quantiles import Q10, Q50, Q90, QUANTILES, mape, picp, pinball, probability_above
+from models.regimes import NAMES as REGIMES
+from models.regimes import WINDOW, RegimeModel, observations
 
 BASE_DIR = Path(__file__).resolve().parent
 CALIBRATION_START, TEST_START = "2026-01-22", "2026-05-01"
@@ -56,11 +61,206 @@ def in_batches(function, inputs: np.ndarray, size: int = 256) -> np.ndarray:
     return np.concatenate([function(inputs[i : i + size]) for i in range(0, len(inputs), size)])
 
 
+def medians(baselines: dict, inputs: np.ndarray, hybrid: np.ndarray) -> dict[str, np.ndarray]:
+    """The expected path of every model, still on the 0 to 1 scale."""
+    paths = {"hybrid": hybrid[..., Q50]}
+    with ProcessPoolExecutor(mp_context=get_context("spawn")) as pool:  # ARIMA is fitted anew for every forecast
+        arima = pool.map(baselines["arima"], np.array_split(inputs, 64))
+        for name in ("lstm", "gru", "knn"):
+            paths[name] = in_batches(baselines[name], inputs)
+        paths["arima"] = np.concatenate(list(arima))
+    return paths | {"naive": np.repeat(inputs[:, [-1]], HORIZON, axis=1)}
+
+
+def rounded(value, digits: int = 3):
+    """Plain JSON types, with every number rounded."""
+    if isinstance(value, dict):
+        return {key: rounded(item, digits) for key, item in value.items()}
+    if isinstance(value, (list, tuple, np.ndarray)):
+        return [rounded(item, digits) for item in value]
+    if isinstance(value, (float, np.floating)):
+        return round(float(value), digits)
+    return value.item() if isinstance(value, np.generic) else value
+
+
+def trade(provider, tickers: list[str], test, calls: dict[str, np.ndarray]) -> dict:
+    """
+    Follow each model's rise calls: hold a stock for 30 days when it expects a rise, else cash.
+
+    A new call comes every few days, so each stock's money is split evenly over the calls that are
+    still running. All stocks get the same weight.
+    """
+    first = test.start.min()
+    returns: dict[str, list] = {name: [] for name in (*calls, "hold", "average")}
+    shares: dict[str, list] = {name: [] for name in returns}
+    for ticker in tickers:
+        series = provider.fetch(ticker)
+        dates, rows = series.dates.values, test.ticker == ticker
+        opened = np.searchsorted(dates, test.start[rows])
+        held = {
+            name: analysis.held_share(opened, call[rows], len(dates), HORIZON) for name, call in calls.items()
+        }
+        fast, slow = (
+            np.convolve(series.closes, np.ones(n) / n)[: len(dates)] for n in (12, 21)
+        )
+        held["hold"] = np.ones(len(dates))
+        held["average"] = np.concatenate([[0], (fast > slow)[:-1]]).astype(float)
+        begin = np.searchsorted(dates, first)
+        for name, share in held.items():
+            share[:begin] = 0
+            returns[name].append(analysis.net_returns(series.closes, share)[begin:])
+            shares[name].append(share[begin:].mean())
+        days = dates[begin:]
+    portfolios = {name: np.mean(paths, axis=0) for name, paths in returns.items()}
+    return {
+        "dates": [str(day)[:10] for day in days],
+        "strategies": [
+            {
+                "id": name,
+                **analysis.performance(path),
+                "invested_percent": float(np.mean(shares[name]) * 100),
+                "value": np.cumprod(1 + path) * 100,
+            }
+            for name, path in portfolios.items()
+        ],
+    }
+
+
+def analyse(provider, fit, test, scaled, scaled_fit, raw, widening) -> dict:
+    """Everything on the Analysis page, for the 7 main stocks and for all stocks."""
+    actual, last = test.prices(test.targets), test.prices(test.inputs[:, [-1]])
+    prices = {name: test.prices(path) for name, path in scaled.items()}
+    errors = {name: np.abs(path / actual - 1) * 100 for name, path in prices.items()}
+    rose = actual[:, -1] > last[:, 0]
+    calls = {name: path[:, -1] > last[:, 0] for name, path in prices.items()}
+
+    # Regimes: fitted on prices before the test, then read with days up to each forecast only.
+    history = {ticker: provider.fetch(ticker) for ticker in provider.tickers}
+    seen = {t: observations(s.closes) for t, s in history.items()}
+    limit = np.datetime64(TEST_START)
+    regimes = RegimeModel(
+        [seen[t][: np.searchsorted(s.dates.values, limit) - WINDOW] for t, s in history.items()], rounds=25
+    )
+    regime = np.empty(len(test.start), dtype=int)
+    for ticker, series in history.items():
+        rows = test.ticker == ticker
+        states = regimes.filter(seen[ticker]).argmax(axis=1)
+        regime[rows] = states[np.searchsorted(series.dates.values, test.start[rows]) - 1 - WINDOW]
+
+    # Every model gets a range the same way, from its own misses before the test.
+    ranges = {"hybrid": widen(raw, widening)}
+    for name in ("gru", "lstm", "knn", "arima", "naive"):
+        lines, lines_fit = (np.repeat(path[..., None], 3, axis=2) for path in (scaled[name], scaled_fit[name]))
+        ranges[name] = widen(lines, fit_widening(fit.targets, lines_fit))
+
+    def scope(mask: np.ndarray, tickers: list[str]) -> dict:
+        y, close = actual[mask], last[mask]
+        models = []
+        for name in NAMES:
+            path = prices[name][mask]
+            counts = analysis.totals(y, path, close)
+            models.append(
+                {
+                    "id": name,
+                    "totals": counts,
+                    "scores": analysis.scores(counts),
+                    "days": analysis.by_day(y, path, close),
+                    "spread": analysis.spread(y, path),
+                }
+            )
+        relative = (test.span / actual)[mask]
+        targets = test.targets[mask]
+
+        def inside(band: np.ndarray) -> np.ndarray:
+            return ((targets >= band[mask][..., Q10]) & (targets <= band[mask][..., Q90])).mean(axis=0) * 100
+
+        def range_score(band: np.ndarray) -> dict:
+            low, high = band[mask][..., Q10], band[mask][..., Q90]
+            outside = np.maximum(low - targets, 0) + np.maximum(targets - high, 0)
+            return {
+                "coverage": inside(band).mean(),
+                "width": ((high - low) * relative).mean() * 100,
+                "score": ((high - low + 10 * outside) * relative).mean() * 100,
+            }
+
+        thin = max(1, round(mask.sum() / 320))
+        change = {name: (path[mask][::thin, -1] / close[::thin, 0] - 1) * 100 for name, path in prices.items()}
+        return {
+            "stocks": len(tickers),
+            "forecasts": int(mask.sum()),
+            "rose_percent": rose[mask].mean() * 100,
+            "models": models,
+            "luck": [
+                {"id": name, **analysis.luck(errors["hybrid"][mask], errors[name][mask], test.start[mask])}
+                for name in NAMES
+                if name != "hybrid"
+            ],
+            "calls": {
+                "every": thin,
+                "actual": (y[::thin, -1] / close[::thin, 0] - 1) * 100,
+                "expected": change,
+            },
+            "regimes": [
+                {
+                    "forecasts": int((mask & (regime == state)).sum()),
+                    "mape": {n: errors[n][mask & (regime == state)].mean() for n in NAMES},
+                    "direction": {
+                        n: (calls[n] == rose)[mask & (regime == state)].mean() * 100 for n in NAMES
+                    },
+                }
+                if (mask & (regime == state)).any()
+                else {"forecasts": 0, "mape": None, "direction": None}
+                for state in range(len(REGIMES))
+            ],
+            "trading": trade(provider, tickers, test, {n: calls[n] for n in NAMES if n != "naive"}),
+            "ranges": {
+                "raw": inside(raw),
+                "calibrated": inside(ranges["hybrid"]),
+                "models": {name: range_score(band) for name, band in ranges.items()},
+            },
+        }
+
+    everything = np.ones(len(test.start), dtype=bool)
+    examples = [np.flatnonzero(test.ticker == ticker)[-1] for ticker in MAIN_TICKERS]
+    return rounded(
+        {
+            "period": [str(test.start.min())[:10], str(test.end.max())[:10]],
+            "scopes": {
+                "main": scope(np.isin(test.ticker, MAIN_TICKERS), MAIN_TICKERS),
+                "all": scope(everything, provider.tickers),
+            },
+            "stocks": {
+                ticker: {name: errors[name][test.ticker == ticker].mean() for name in NAMES}
+                for ticker in provider.tickers
+            },
+            "regimes": {
+                "names": REGIMES,
+                "transition": regimes.transition * 100,
+                "return_percent": np.expm1(regimes.mean[:, 0]) * 100,
+                "volatility_percent": np.exp(regimes.mean[:, 1]) * 252**0.5 * 100,
+            },
+            "examples": [
+                {
+                    "ticker": ticker,
+                    "start": str(test.start[row])[:10],
+                    "end": str(test.end[row])[:10],
+                    "last": last[row, 0],
+                    "actual": actual[row],
+                    "expected": {name: path[row] for name, path in prices.items()},
+                }
+                for ticker, row in zip(MAIN_TICKERS, examples)
+            ],
+        }
+    )
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--models", type=Path, default=BASE_DIR / "models")
     parser.add_argument("--stride", type=int, default=3, help="test every n-th day")
     args = parser.parse_args()
+    # The ARIMA workers fill every core themselves, so each may use one thread only.
+    os.environ.update({f"{name}_NUM_THREADS": "1" for name in ("OMP", "OPENBLAS", "MKL")})
 
     provider = LocalDataProvider(BASE_DIR / "data_cache")
     model_path = args.models / "gru_attention_model.keras"
@@ -72,20 +272,22 @@ def main() -> None:
     test = windows.select(between(windows, TEST_START, None))
     raw_fit = in_batches(forecaster.predict_quantiles, fit.inputs)
     raw = in_batches(forecaster.predict_quantiles, test.inputs)
-    bands = widen(raw, fit_widening(fit.targets, raw_fit))
+    widening = fit_widening(fit.targets, raw_fit)
+    bands = widen(raw, widening)
 
     actual, last = test.prices(test.targets), test.prices(test.inputs[:, [-1]])
     rose = actual[:, -1] > last[:, 0]
     main_rows = np.isin(test.ticker, MAIN_TICKERS)
 
-    scaled = {"hybrid": raw[..., Q50]}
-    with ProcessPoolExecutor(mp_context=get_context("spawn")) as pool:  # ARIMA is fitted anew for every forecast
-        arima = pool.map(baselines["arima"], np.array_split(test.inputs, 64))
-        for name in ("lstm", "gru", "knn"):
-            scaled[name] = in_batches(baselines[name], test.inputs)
-        scaled["arima"] = np.concatenate(list(arima))
-    scaled["naive"] = np.repeat(test.inputs[:, [-1]], HORIZON, axis=1)
+    scaled = medians(baselines, test.inputs, raw)
+    scaled_fit = medians(baselines, fit.inputs, raw_fit)
 
+    def direction(name: str, prices: np.ndarray, rows: np.ndarray) -> float | None:
+        if name == "naive":  # it never says rise or fall
+            return None
+        return round(float(((prices[:, -1] > last[:, 0]) == rose)[rows].mean() * 100), 1)
+
+    everything = np.ones(len(rose), dtype=bool)
     misses = {
         name: np.abs(test.prices(scaled[name]) / actual - 1)[main_rows] for name in NAMES
     }
@@ -104,11 +306,10 @@ def main() -> None:
                 "id": name,
                 "name": label,
                 "mae_normalized": round(float(np.abs(test.targets - scaled[name]).mean()), 4),
-                "mape": round(mape(actual, prices), 2),
-                "main_mape": round(mape(actual[main_rows], prices[main_rows]), 2),
-                "direction_percent": None
-                if name == "naive"
-                else round(float(((prices[:, -1] > last[:, 0]) == rose).mean() * 100), 1),
+                "mape": round(mape(actual, prices), 3),
+                "main_mape": round(mape(actual[main_rows], prices[main_rows]), 3),
+                "direction_percent": direction(name, prices, everything),
+                "main_direction_percent": direction(name, prices, main_rows),
                 "parameters": int(network.count_params()) if network else None,
                 "inference_ms": round(float(np.median(timings)), 1) if timings else None,
                 "main_stocks": {
@@ -170,6 +371,8 @@ def main() -> None:
         },
     }
     (args.models / "backtest.json").write_text(json.dumps(report, indent=2) + "\n")
+    details = analyse(provider, fit, test, scaled, scaled_fit, raw, widening)
+    (args.models / "analysis.json").write_text(json.dumps(details, separators=(",", ":")) + "\n")
 
     # The coverage above is out of sample; the shipped correction then uses both periods.
     widening = fit_widening(

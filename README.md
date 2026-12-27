@@ -20,7 +20,8 @@ A neural network that predicts a low, an expected and a high price for each of t
 |---|---|
 | **Forecast** | Three months of history, then the price if it falls, as expected, and if it rises, in dollars and percent. Below: the odds, the reasons and the track record |
 | **Stocks** | NVIDIA, Meta, Google, Amazon, Intel, AMD and Tesla side by side, or any seven stocks |
-| **Models** | The same forecast by five different models |
+| **Models** | The same forecast by five different models, and the equations behind each |
+| **Analysis** | 16 scores with their formulas and the numbers put into them, the hybrid model's lead in percent, and tests of errors, direction, trading, market moods and luck |
 | **How it works** | The whole calculation with the network's real numbers |
 | **Why hybrid** | Where the model beats the others, and where it does not |
 
@@ -79,8 +80,11 @@ All models made the same 3,645 forecasts for 81 stocks, from May to December 202
 | No change (repeats the last price) | 9.51% | **5.99%** | – | – |
 
 - **Where it wins:** the lowest average error on the seven main stocks, and the closest on five of them. Its lead grows with time: after 30 days it misses by 13.2%, the next best model by 14.6%.
+- **Rise or fall:** on the seven main stocks it called the direction right in 64.1% of 315 forecasts, against 56.2% for always saying "fall", the next best. Following its calls would have gained 12.3% after costs, while buying and holding lost 1.9%.
 - **What only it offers:** a range. The 80% range held the real price 84.3% of the time.
-- **Where it does not win:** over all 81 stocks, no model beats repeating the last price. Always saying "rise" would be right 54.6% of the time, so the direction calls add little.
+- **Where it does not win:** over all 81 stocks, no model beats repeating the last price. Always saying "rise" would be right 54.6% of the time, so there the direction calls add little.
+
+![Analysis page: 90.9% accuracy on the seven main stocks, compared with every other model](docs/images/analysis.png)
 
 ![Why hybrid page: how much smaller the hybrid model's error is than each other model's](docs/images/why-hybrid.png)
 
@@ -107,7 +111,7 @@ backend/
   train_model.py        Trains the networks
   export_saved.py       Saves the forecasts for the online demo
   evaluate_model.py     Tests all models and calibrates the range
-  tests/                28 automated tests
+  tests/                35 automated tests
 frontend/
   src/                  Website source
   dist/                 Built website, served by the backend
@@ -127,7 +131,8 @@ Stock_Predictor_Colab.ipynb   The original training notebook
 | `GET /api/models?ticker=NVDA` | The 30-day path of all five models |
 | `GET /api/reasons?ticker=NVDA` | What a forecast rests on |
 | `GET /api/explain?ticker=NVDA` | Every intermediate number of the calculation |
-| `GET /api/model-info`, `/api/model-stats` | Layers and weights; test results |
+| `GET /api/model-info`, `/api/model-stats` | Layers and weights; main test results |
+| `GET /api/analysis` | Every score on the Analysis page, with the sums behind it |
 | `GET /api/tickers` | Available stocks |
 | `GET /health` | Whether the server is running |
 

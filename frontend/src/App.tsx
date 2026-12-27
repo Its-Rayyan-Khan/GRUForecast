@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { Moon, Sun } from 'lucide-react'
 
 import { CompareView } from '@/components/CompareView'
@@ -6,8 +6,11 @@ import { ForecastView } from '@/components/ForecastView'
 import { HowView } from '@/components/HowView'
 import { ModelsView } from '@/components/ModelsView'
 import { WhyView } from '@/components/WhyView'
+import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { getModel, getTickers, type ModelInfo, type ModelStats, type Tickers } from '@/lib/api'
+
+const AnalysisView = lazy(() => import('@/components/AnalysisView'))
 
 type Theme = 'dark' | 'light'
 
@@ -48,6 +51,7 @@ function App() {
             <TabsTrigger value="forecast">Forecast</TabsTrigger>
             <TabsTrigger value="stocks">Stocks</TabsTrigger>
             <TabsTrigger value="models">Models</TabsTrigger>
+            <TabsTrigger value="analysis">Analysis</TabsTrigger>
             <TabsTrigger value="how">How it works</TabsTrigger>
             <TabsTrigger value="why">Why hybrid</TabsTrigger>
           </TabsList>
@@ -72,6 +76,11 @@ function App() {
         </TabsContent>
         <TabsContent value="models">
           <ModelsView {...shared} />
+        </TabsContent>
+        <TabsContent value="analysis">
+          <Suspense fallback={<Skeleton className="h-[640px]" />}>
+            <AnalysisView />
+          </Suspense>
         </TabsContent>
         <TabsContent value="why">
           <WhyView stats={model?.stats ?? null} />

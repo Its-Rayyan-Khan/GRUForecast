@@ -45,6 +45,7 @@ def export() -> None:
         save("forecasts", forecasts)
         for name in ("explain", "reasons", "models"):
             save(name, {t: get(name, ticker=t) for t in WEBSITE_TICKERS})
+        save("analysis", get("analysis"))
         save("model", {"info": get("model-info"), "stats": get("model-stats")})
         save("tickers", get("tickers") | {"live": False, "snapshots": WEBSITE_TICKERS})
 

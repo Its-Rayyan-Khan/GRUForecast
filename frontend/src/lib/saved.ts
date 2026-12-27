@@ -1,3 +1,4 @@
+import type { Analysis } from '@/lib/analysis'
 import type { Comparison, Direction, Explanation, ModelInfo, ModelPaths, ModelStats, Prediction, Reasons, Tickers } from '@/lib/api'
 
 /** Forecasts saved by backend/export_saved.py, for a website without a backend. */
@@ -73,5 +74,6 @@ export const saved = {
   explain: (ticker: string) => pick<Explanation>('explain', ticker),
   getReasons: (ticker: string) => pick<Reasons>('reasons', ticker),
   compareModels: (ticker: string) => pick<ModelPaths>('models', ticker),
+  getAnalysis: () => load<Analysis>('analysis'),
   getModel: () => load<{ info: ModelInfo; stats: ModelStats }>('model'),
 }

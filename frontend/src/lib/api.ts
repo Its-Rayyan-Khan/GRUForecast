@@ -1,5 +1,6 @@
 import axios from 'axios'
 
+import type { Analysis } from '@/lib/analysis'
 import { saved, SavedError } from '@/lib/saved'
 
 export type Direction = 'up' | 'down' | 'unclear'
@@ -97,6 +98,7 @@ export type TestedModel = {
   main_mape: number
   main_stocks: Record<string, number>
   direction_percent: number | null
+  main_direction_percent: number | null
   parameters: number | null
   inference_ms: number | null
   horizons: number[]
@@ -105,25 +107,6 @@ export type TestedModel = {
 }
 
 export type ModelStats = {
-  report: {
-    source: string
-    overall: {
-      validation_quantile_loss: number
-      validation_mae_normalized: number
-      mae_usd: number
-      mape_percent: number
-      parameters: number
-    }
-    models: {
-      name: string
-      mae: number
-      mape: number
-      parameters: string | null
-      inference_ms: number | null
-    }[]
-    horizons: { day: number; mae: number; mape: number }[]
-    quantiles: { name: string; pinball_loss: number; coverage: number | null }[]
-  }
   backtest: {
     period: [string, string]
     tickers: number
@@ -150,6 +133,7 @@ const server = {
   explain: (ticker: string) => http.get<Explanation>('/explain', { params: { ticker } }).then((r) => r.data),
   getReasons: (ticker: string) => http.get<Reasons>('/reasons', { params: { ticker } }).then((r) => r.data),
   compareModels: (ticker: string) => http.get<ModelPaths>('/models', { params: { ticker } }).then((r) => r.data),
+  getAnalysis: () => http.get<Analysis>('/analysis').then((r) => r.data),
   getModel: async () => {
     const [info, stats] = await Promise.all([
       http.get<ModelInfo>('/model-info'),
@@ -172,6 +156,7 @@ export const getTickers = async () => (await source).getTickers()
 export const explain = async (ticker: string) => (await source).explain(ticker)
 export const getReasons = async (ticker: string) => (await source).getReasons(ticker)
 export const compareModels = async (ticker: string) => (await source).compareModels(ticker)
+export const getAnalysis = async () => (await source).getAnalysis()
 export const getModel = async () => (await source).getModel()
 
 export function errorMessage(error: unknown): string {

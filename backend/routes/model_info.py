@@ -57,8 +57,14 @@ def compare_models(
 
 @router.get("/model-stats")
 def get_model_stats():
-    """Results published in the project report, and the backtest of this deployment."""
-    return {"report": _load("report_results.json"), "backtest": _load("backtest.json")}
+    """The main results of testing every model on the same unseen period."""
+    return {"backtest": _load("backtest.json")}
+
+
+@router.get("/analysis")
+def get_analysis():
+    """Every score of that test, with the sums behind it."""
+    return _load("analysis.json")
 
 
 @router.get("/tickers")

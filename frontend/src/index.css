@@ -76,6 +76,10 @@
     outline-offset: 2px;
   }
 
+  math mtd {
+    padding: 0.25em 0;
+  }
+
   /* Recharts makes the plot focusable for arrow-key navigation. */
   .recharts-surface:focus:not(:focus-visible) {
     outline: none;

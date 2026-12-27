@@ -108,9 +108,10 @@ export function WhyView({ stats }: { stats: ModelStats | null }) {
       <Card title="Scoreboard" note="The winner in every test we ran, including those the hybrid model does not win.">
         <ul className="divide-y">
           <Score test="Error on the 7 main stocks" models={models} value={(m) => m.main_mape} unit="%" />
+          <Score test="Rise or fall right, 7 main stocks" models={models} value={(m) => m.main_direction_percent} unit="%" higher />
           <Score test={`Error on all ${backtest.tickers} stocks`} models={models} value={(m) => m.mape} unit="%" />
           <Score
-            test="Rise or fall called right"
+            test={`Rise or fall right, all ${backtest.tickers} stocks`}
             models={models}
             value={(m) => m.direction_percent}
             unit="%"
@@ -331,7 +332,7 @@ function Score({ test, models, value, unit = '', higher, extra }: ScoreProps) {
   const ranked = models
     .filter((m) => value(m) != null)
     .sort((a, b) => (higher ? value(b)! - value(a)! : value(a)! - value(b)!))
-  const show = (m: TestedModel) => `${value(m)!.toLocaleString('en-US')}${unit}`
+  const show = (m: TestedModel) => `${value(m)!.toLocaleString('en-US', { maximumFractionDigits: 2 })}${unit}`
   const winner = ranked[0]
   const place = ranked.findIndex((m) => m.id === 'hybrid') + 1
   return (

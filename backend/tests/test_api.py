@@ -106,7 +106,7 @@ def test_all_five_models_forecast_30_days(client):
 
 def test_stats_tickers_and_health(client):
     stats = client.get("/api/model-stats").json()
-    assert stats["report"]["overall"]["mape_percent"] == 4.57
+    assert set(stats) == {"backtest"}
     assert all(len(m["horizons"]) == 30 for m in stats["backtest"]["models"])
     tickers = client.get("/api/tickers").json()
     assert tickers["live"] is False and set(tickers["main"]) <= set(tickers["snapshots"])

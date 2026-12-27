@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 
+import { Mathematics } from '@/components/Mathematics'
 import { Change, DataTable, ErrorNote, LegendKey, StockPicker } from '@/components/shared'
 import { Card } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -29,7 +30,7 @@ export function ModelsView({ tickers, stats, symbol, onPick }: Props) {
         loading && <Skeleton className="h-[560px]" />
       )}
       {stats && <Tested data={stats.backtest} />}
-      {stats && <Published report={stats.report} />}
+      <Mathematics stats={stats} />
     </div>
   )
 }
@@ -241,7 +242,8 @@ function Tested({ data }: { data: ModelStats['backtest'] }) {
       <p className="mt-4 text-sm text-muted">
         The hybrid model’s 80% range held the real price {data.interval.calibrated_coverage_percent}% of the time (
         {data.interval.raw_coverage_percent}% before calibration). It learned from prices up to January 2026, the GRU, LSTM
-        and KNN from prices before July 2025. Small gaps between models can be chance.
+        and KNN from prices before July 2025. Small gaps between models can be chance. The Analysis
+        page shows every score with its formula.
       </p>
     </Card>
   )
@@ -272,36 +274,5 @@ function Ranking({ title, note, rows }: RankingProps) {
       </ul>
       {note && <p className="mt-3 text-sm text-muted">{note}</p>}
     </div>
-  )
-}
-
-function Published({ report }: { report: ModelStats['report'] }) {
-  return (
-    <Card title="Results published in the report" note={`${report.source}. Measured on the report’s own validation data, so they differ from the test above.`}>
-      <div className="grid grid-cols-1 gap-x-10 gap-y-8 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)_minmax(0,2fr)]">
-        <DataTable
-          caption="Published model comparison"
-          head={['Model', 'MAE', 'MAPE', 'Parameters', 'Time']}
-          highlight={report.models.length - 1}
-          rows={report.models.map((m) => [
-            m.name,
-            m.mae,
-            `${m.mape.toFixed(2)}%`,
-            m.parameters ?? '–',
-            m.inference_ms ? `${m.inference_ms} ms` : '–',
-          ])}
-        />
-        <DataTable
-          caption="Published error by forecast horizon"
-          head={['Horizon', 'MAE', 'MAPE']}
-          rows={report.horizons.map((h) => [`Day ${h.day}`, h.mae, `${h.mape.toFixed(2)}%`])}
-        />
-        <DataTable
-          caption="Published quantile performance"
-          head={['Quantile', 'Pinball loss', 'Coverage']}
-          rows={report.quantiles.map((q) => [q.name, q.pinball_loss, q.coverage ? `${q.coverage}%` : '–'])}
-        />
-      </div>
-    </Card>
   )
 }
