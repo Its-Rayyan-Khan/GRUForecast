@@ -124,7 +124,8 @@ function EveryScore({ scope }: { scope: Scope }) {
           {GROUPS.map((group) => (
             <tbody key={group}>
               <tr>
-                <th colSpan={5} scope="rowgroup" className="pt-4 pb-1 text-left text-xs font-medium text-muted">{group}</th>
+                <th colSpan={4} scope="rowgroup" className="pt-4 pb-1 text-left text-xs font-medium text-muted">{group}</th>
+                <td className="max-sm:hidden" />
               </tr>
               {rows.filter((r) => r.m.group === group).map(({ m, a, b, better, share }) => {
                 const size = share == null ? 0 : Math.min(Math.abs(share) / widest, 1) * 50

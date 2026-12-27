@@ -182,6 +182,12 @@ const VERSIONS: { id: DesignId; name: string; text: string }[] = [
   { id: 'mirror', name: 'Without mirrored prices', text: 'It learns from the real prices only' },
   { id: 'attention', name: 'Without attention', text: 'The two GRU layers follow each other directly' },
 ]
+const WITH: Record<DesignId, string> = {
+  full: '',
+  from_last: 'starting from today’s price',
+  mirror: 'mirrored prices',
+  attention: 'attention',
+}
 const SPANS = [
   { key: '2025', name: 'July to December 2025' },
   { key: '2026', name: 'January to April 2026' },
@@ -195,7 +201,11 @@ function Parts({ designs }: { designs: Record<DesignId, DesignRun[]> }) {
   const both = (id: DesignId) => (mean(id, '2025') + mean(id, '2026')) / 2
   const cost = (id: DesignId) => lead(both('full'), both(id), false)
   const removed = VERSIONS.slice(1)
-  const most = [...removed].sort((a, b) => cost(b.id) - cost(a.id))[0]
+  const helps = removed.filter((version) => cost(version.id) >= 1).sort((a, b) => cost(b.id) - cost(a.id))
+  const repeats = SPANS.map(({ key }) => {
+    const naive = designs.full[0][key].no_change
+    return { naive, own: mean('full', key), gap: mean('full', key) - naive }
+  })
   return (
     <Card
       title="What does each part add?"
@@ -278,9 +288,27 @@ function Parts({ designs }: { designs: Record<DesignId, DesignRun[]> }) {
           </tbody>
         </table>
       </div>
-      <p className="mt-4 max-w-[95ch] text-muted">
-        {cost(most.id) > 0 && `Removing one part hurts most here: “${most.name.toLowerCase()}”, where the full model’s error is ${cost(most.id).toFixed(1)}% lower. `}
-      </p>
+      <div className="mt-5 max-w-[95ch] space-y-3 text-muted">
+        {helps.length > 0 && (
+          <p>
+            <span className="font-medium text-ink">What helps.</span>{' '}
+            The error is lower with {helps.map((version) => `${WITH[version.id]} (${cost(version.id).toFixed(1)}%)`).join(' and with ')} than without.
+          </p>
+        )}
+        <p>
+          <span className="font-medium text-ink">Attention.</span>{' '}
+          {Math.abs(cost('attention')) < 1
+            ? `With and without it the error is practically the same (${signed(cost('attention'))}). It shares its weight almost evenly over the 100 days, so on this data the lead comes from the way the model learns, not from attention.`
+            : `The error is ${compareErrors(both('full'), both('attention'))} with attention than without it.`}
+        </p>
+        {repeats.every((r) => r.gap > 0) && (
+          <p>
+            <span className="font-medium text-ink">A fair warning.</span> In these earlier months, repeating the last price was
+            slightly closer than the full model ({repeats.map((r) => `${r.naive.toFixed(2)}% against ${r.own.toFixed(2)}%`).join(', and ')}). In
+            the final test the order was the other way round. The lead over “no change” is therefore the least certain one.
+          </p>
+        )}
+      </div>
     </Card>
   )
 }
